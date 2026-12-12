@@ -1,20 +1,20 @@
 # PS5SX2-NASBridge
 
-Baseline 1 reached the shelf and gameplay on PS5. SMB Test 3 adds direct, read-only network reads to the same RADV build. Hardware validation of SMB playback and NFS regression testing are pending.
+Baseline 1 reached the shelf and gameplay on PS5. SMB Test 4 adds direct, read-only network reads to the same RADV build. Hardware validation of SMB playback and NFS regression testing are pending.
 
-## SMB Test 3
+## SMB Test 4
 
-[Build and download](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49034423521) · [Configuration template](ps5sx2-smb.ini.example) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/smb-test.yml)
+[Build and download](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49035310722) · [Configuration template](ps5sx2-smb.ini.example) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/smb-test.yml)
 
-The extracted `eboot.bin` is 41,029,982 bytes. Its SHA-256 is `e647d8aefb46fe1b328fb72facb37825d1c93c5a6d60b7b165d82436003fac7f`.
+The extracted `eboot.bin` is 41,035,134 bytes. Its SHA-256 is `d001e93aba57624f9c78457c1b7dfd64b1e6baf56cbd9a2bc8f35f0df221918c`.
 
 ### Guest access
 
 Use the new executable above and edit [ps5sx2-smb.ini](ps5sx2-smb.ini) locally. Set the server, share and folder. Copy it to `/data/ps5sx2-smb.ini` and restart. Keep `guest=true` and omit username, password and domain. The NAS must allow guest access. Use only a read-only games share on a trusted LAN. Guest sessions lack signing and encryption. Failed authenticated connections never retry as guest.
 
-Guest mode tries the username `guest` with a blank password first, then an anonymous session if access is denied. Check `/data/ps5sx2-smb-status.txt` after startup. If both attempts report -13 with automatic negotiation, try `version=2` for a server that accepts named guest access over SMB2. No Windows security policy changes are required to try this.
+With guest access and `version=auto`, Test 4 tries SMB2 with the username `guest` and a blank password first. If that fails, normal negotiation follows, with anonymous fallback on access denial. The initial SMB wait is limited to 10 seconds. The scanner reuses the root listing for 30 seconds. Check `/data/ps5sx2-smb-status.txt` for the startup stage. If startup stalls, close the app, temporarily rename the INI and relaunch to isolate network access.
 
-[Host tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49034566934) passed on Samba with guest SMB 2.1, 3.1.1 and automatic negotiation, and with authenticated SMB 2.1 and 3.1.1.
+[Host tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49035310762) passed on Samba with guest SMB 2.1, 3.1.1 and automatic negotiation, and with authenticated SMB 2.1 and 3.1.1.
 
 ### Authenticated setup
 
@@ -46,7 +46,7 @@ The [integration patch](smb/stream.patch) adds directory listing, stat, open, po
 
 1. With the original executable, check the shelf and a local game. Note the firmware, PS5SX2 version and graphics settings.
 2. Close PS5SX2. Back up saves, settings and the original `/data/homebrew/PPSA99203/eboot.bin` outside the app folder.
-3. From a successful [link run](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/emulator-link.yml), download `ps5sx2-nasbridge-smb-3-eboot` for SMB or `ps5sx2-nasbridge-experimental-eboot` for the baseline. Extract it and compare the file's SHA-256 with the link log. Replace only `eboot.bin`. Keep the existing assets, `sce_sys`, `sce_module/libc.prx` and Helper.
+3. From a successful [link run](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/emulator-link.yml), download `ps5sx2-nasbridge-smb-4-eboot` for SMB or `ps5sx2-nasbridge-experimental-eboot` for the baseline. Extract it and compare the file's SHA-256 with the link log. Replace only `eboot.bin`. Keep the existing assets, `sce_sys`, `sce_module/libc.prx` and Helper.
 4. Check the shelf, controller input and cover rendering. Launch the same local game, check picture and audio, then return to the shelf.
 5. Test a known-good ISO and CHD over NFS. For each, play through a loading transition, return to the shelf and reopen the game. Record hangs, missing graphics or slow reads.
 6. If the app fails, close it and restore the original executable. Report the last successful step and sanitized `boot.log` and `stderr.log` from the configured PCSX2 data folder. Remove private paths and credentials. Never share `achievements-secrets.ini`.
