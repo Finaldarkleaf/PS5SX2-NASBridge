@@ -4,9 +4,17 @@ Baseline 1 reached the shelf and gameplay on PS5. SMB 1 adds direct, read-only n
 
 ## SMB 1
 
-[Build and download](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49029287982) · [Configuration template](ps5sx2-smb.ini.example) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/smb-test.yml)
+[Build and download](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49029827066) · [Configuration template](ps5sx2-smb.ini.example) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/smb-test.yml)
 
-The extracted `eboot.bin` is 41,026,238 bytes. Its SHA-256 is `37e9bf2a3d9e7184fadcb824b8d94f17cd9e7c7cd1a1e9298b17ad91d163c950`.
+The extracted `eboot.bin` is 41,026,558 bytes. Its SHA-256 is `2167127d7bea60d3ca3607e28ee799ef7fb77ccdf07b7f9c1e307b7adc9a43a0`.
+
+### Guest access
+
+Use the new executable above and edit [ps5sx2-smb.ini](ps5sx2-smb.ini) locally. Set the server, share and folder. Copy it to `/data/ps5sx2-smb.ini` and restart. Keep `guest=true` and omit username, password and domain. The NAS must allow guest access. Use only a read-only games share on a trusted LAN. Guest sessions lack signing and encryption. Failed authenticated connections never retry as guest.
+
+[Host tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49029839700) passed on Samba with guest SMB 2.1, 3.1.1 and automatic negotiation, and with authenticated SMB 2.1 and 3.1.1.
+
+### Authenticated setup
 
 1. Back up the working executable and saves. Replace only the executable as described below.
 2. Create a dedicated NAS user with read-only permission to your game folder. Copy the example to `/data/ps5sx2-smb.ini` on the PS5 and edit the values locally. The password is plaintext. Keep the file private and out of logs, screenshots and commits.
