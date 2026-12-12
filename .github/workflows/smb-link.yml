@@ -1,0 +1,167 @@
+name: Link PS5SX2 SMB streaming
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/smb-link.yml'
+      - 'smb/stream.patch'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          # LLD 18 ignores -z nodynamic-undefined-weak. Keep Clang 18 for compilation.
+          curl -fsSL --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key -o llvm.asc
+          gpg --show-keys --with-colons llvm.asc | grep -q '6084F3CF814B57C1CF12EFD515CF4D18AF4F7421'
+          sudo install -m 644 llvm.asc /usr/share/keyrings/llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main' | sudo tee /etc/apt/sources.list.d/llvm21.list
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-21 lld-18 llvm-18 libclang-rt-18-dev cmake ninja-build unzip zlib1g-dev
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Retrieve pinned emulator
+        run: |
+          git clone --no-checkout https://github.com/Swordpdf/PS5SX2.git upstream
+          git -C upstream checkout fbc5c7ab35fff570484fb0fa3ae3b2610742da27
+          git -C upstream submodule update --init --recursive
+      - name: Prepare SDK and source dependencies
+        run: |
+          mkdir -p deps
+          curl --fail --location --retry 3 https://github.com/ps5-payload-dev/sdk/releases/download/v0.44/ps5-payload-sdk.zip -o sdk.zip
+          unzip -q sdk.zip -d sdk
+          toolchain="$(find "$PWD/sdk" -name prospero.cmake -print -quit)"
+          test -n "$toolchain"
+          sdk="$(dirname "$(dirname "$toolchain")")"
+          echo "PS5_PAYLOAD_SDK=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+          echo "PS5SX2_DEPS=$PWD/deps" >> "$GITHUB_ENV"
+          echo "LLVM_PATH=/usr/lib/llvm-18/bin" >> "$GITHUB_ENV"
+          git clone https://github.com/biojppm/rapidyaml.git deps/ryml
+          git -C deps/ryml checkout 0cd25a1
+          git -C deps/ryml submodule update --init --recursive
+          git clone https://github.com/KhronosGroup/glslang.git deps/glslang
+          git -C deps/glslang checkout 275822a6261ee689aadb1da5f09a0ec2f058685c
+          git clone --depth=1 --branch v2026.2 https://github.com/google/shaderc.git deps/shaderc
+      - name: Download host shader tools
+        uses: actions/download-artifact@v4
+        with:
+          name: host-glslang
+          run-id: 49018047390
+          github-token: ${{ github.token }}
+          path: host-shaders
+      - name: Configure shader tools
+        run: |
+          chmod +x host-shaders/bin/*
+          if ! test -x host-shaders/bin/glslangValidator; then
+            ln -s glslang host-shaders/bin/glslangValidator
+          fi
+          echo "$PWD/host-shaders/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ps5sx2-baseline-objects
+          run-id: 49025028847
+          github-token: ${{ github.token }}
+          path: upstream/ps5/coreorbis/obj-vk
+      - uses: actions/download-artifact@v4
+        with:
+          name: ps5-glslang-static
+          run-id: 49018710883
+          github-token: ${{ github.token }}
+          path: deps/glslang/build-ps5
+      - uses: actions/download-artifact@v4
+        with:
+          name: ps5-radv-release
+          run-id: 49019907572
+          github-token: ${{ github.token }}
+          path: radv
+      - name: Locate libraries and prepare AGC metadata
+        run: |
+          for pair in PS5_RADV_ARCHIVE:libvulkan_radeon.ps5.a PS5_RADV_PLATFORM:libps5platform.a; do
+            name="${pair%%:*}"
+            file="$(find "$PWD/radv" -name "${pair#*:}" -print -quit)"
+            test -s "$file"
+            echo "$name=$file" >> "$GITHUB_ENV"
+          done
+          builtins="$(clang-18 --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64.a"
+          test -s "$builtins"
+          echo "PS5_RADV_BUILTINS=$builtins" >> "$GITHUB_ENV"
+          lib="$(find "$PWD/deps/glslang/build-ps5" -name libglslang.a -print -quit)"
+          test -s "$lib"
+          echo "GLSLANG_BUILD=$(dirname "$(dirname "$lib")")" >> "$GITHUB_ENV"
+          # Only extract export names. Never compile the symbol listings.
+          symbols=b2a77c09cd71c01f34c790cfbe98c751a13262ad
+          for name in libSceAgc libSceAgcDriver; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/DNNDHH/PS5-3.20_Libs/$symbols/$name.c" -o "$name.c"
+            sed -nE 's/^[[:space:]]*"\.global ([A-Za-z_][A-Za-z_0-9]*)\\n".*$/\1/p' "$name.c" | sort -u > "$name.exports"
+            test -s "$name.exports"
+            wc -l "$name.exports"
+            awk '{print ".globl "$1"\n.type "$1",@function\n"$1":\n.byte 0"}' "$name.exports" > "$name.s"
+            clang-18 -c "$name.s" -o "$name.o"
+            ld.lld-18 -shared -soname "$name.sprx" "$name.o" -o "$PS5_PAYLOAD_SDK/target/lib/$name.so"
+          done
+          test -s upstream/ps5/coreorbis/obj-vk/shim/orbis-shims/OrbisNfs.o
+      - uses: actions/download-artifact@v4
+        with:
+          name: ps5-libsmb2
+          run-id: 49029138333
+          github-token: ${{ github.token }}
+          path: client
+      - name: Integrate read-only SMB into the disc file layer
+        run: |
+          test "$(cat client/revision)" = 3284118c1d94a09cbb87b2457e88dfca27c4fde5
+          git -C upstream apply ../smb/stream.patch
+          core=upstream/ps5/coreorbis
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('upstream/ps5/coreorbis/main-boot.cpp')
+          s = p.read_text()
+          start = s.index('  if (list.find_first_not_of', s.index('const std::string list = orbis_gs_ini_string("NfsShares")'))
+          end = s.index('  std::vector<std::string> problems;', start)
+          p.write_text(s[:start] + s[end:])
+          PY
+          echo >> "$core/Makefile.vk"
+          echo 'obj-vk/shim/orbis-shims/OrbisNfs.o: CXXFLAGS += -DORBIS_NFS_WRAP_DIRS -I$(GITHUB_WORKSPACE)/client/include' >> "$core/Makefile.vk"
+          make -C "$core" -f Makefile.vk obj-vk/shim/orbis-shims/OrbisNfs.o
+      - name: Link and sign experimental executable
+        run: |
+          set -o pipefail
+          export LLD=ld.lld-21
+          export LLD_EXTRA="--no-dynamic-linker -z nodynamic-undefined-weak"
+          core=upstream/ps5/coreorbis
+          # NFS handles remote FILEs first. Forward other closes/flushes to
+          # RADV's memory stream wrappers, which call the real libc functions.
+          llvm-objcopy-18 --redefine-sym __wrap_fclose=radv_wrap_fclose \
+            --redefine-sym __wrap_fflush=radv_wrap_fflush "$PS5_RADV_PLATFORM" platform.a
+          export PS5_RADV_PLATFORM="$PWD/platform.a"
+          nfs="$core/obj-vk/shim/orbis-shims/OrbisNfs.o"
+          llvm-objcopy-18 --redefine-sym __real_fclose=radv_wrap_fclose \
+            --redefine-sym __real_fflush=radv_wrap_fflush "$nfs"
+          while IFS= read -r name || [[ -n "$name" ]]; do
+            [[ -z "$name" || "$name" == \#* ]] && continue
+            [[ "$name" == fclose || "$name" == fflush ]] && continue
+            LLD_EXTRA+=" --wrap=$name"
+          done < "$core/orbis-shims/OrbisNfs.wrap"
+          LLD_EXTRA+=" --wrap=opendir --wrap=readdir --wrap=closedir $PWD/client/libsmb2.a"
+          PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG=nasbridge-smb-1 ORBIS_TEST_BUILD=0 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
+          test -s upstream/ps5/build-radv/app/eboot.bin
+          for symbol in smb2_pread __wrap_opendir __wrap_fopen radv_wrap_fclose; do
+            grep -E " [Tt] $symbol$" upstream/ps5/build-radv/build/llvm-pie.nm
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps5sx2-nasbridge-smb-1-eboot
+          path: upstream/ps5/build-radv/app/eboot.bin
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: link-diagnostics
+          path: link.log
+          if-no-files-found: ignore
