@@ -14,8 +14,13 @@ jobs:
     steps:
       - name: Install tools
         run: |
+          # LLD 18 ignores -z nodynamic-undefined-weak. Keep Clang 18 for compilation.
+          curl -fsSL --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key -o llvm.asc
+          gpg --show-keys --with-colons llvm.asc | grep -q '6084F3CF814B57C1CF12EFD515CF4D18AF4F7421'
+          sudo install -m 644 llvm.asc /usr/share/keyrings/llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main' | sudo tee /etc/apt/sources.list.d/llvm21.list
           sudo apt-get update
-          sudo apt-get install -y clang-18 lld-18 llvm-18 libclang-rt-18-dev cmake ninja-build unzip zlib1g-dev
+          sudo apt-get install -y clang-18 lld-21 lld-18 llvm-18 libclang-rt-18-dev cmake ninja-build unzip zlib1g-dev
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
       - name: Retrieve pinned emulator
         run: |
@@ -101,7 +106,22 @@ jobs:
       - name: Link and sign experimental executable
         run: |
           set -o pipefail
+          export LLD=ld.lld-21
           export LLD_EXTRA="--no-dynamic-linker -z nodynamic-undefined-weak"
+          core=upstream/ps5/coreorbis
+          # NFS handles remote FILEs first. Forward other closes/flushes to
+          # RADV's memory stream wrappers, which call the real libc functions.
+          llvm-objcopy-18 --redefine-sym __wrap_fclose=radv_wrap_fclose \
+            --redefine-sym __wrap_fflush=radv_wrap_fflush "$PS5_RADV_PLATFORM" platform.a
+          export PS5_RADV_PLATFORM="$PWD/platform.a"
+          nfs="$core/obj-vk/shim/orbis-shims/OrbisNfs.o"
+          llvm-objcopy-18 --redefine-sym __real_fclose=radv_wrap_fclose \
+            --redefine-sym __real_fflush=radv_wrap_fflush "$nfs"
+          while IFS= read -r name || [[ -n "$name" ]]; do
+            [[ -z "$name" || "$name" == \#* ]] && continue
+            [[ "$name" == fclose || "$name" == fflush ]] && continue
+            LLD_EXTRA+=" --wrap=$name"
+          done < "$core/orbis-shims/OrbisNfs.wrap"
           PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG=nasbridge-baseline-1 ORBIS_TEST_BUILD=1 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
           test -s upstream/ps5/build-radv/app/eboot.bin
       - uses: actions/upload-artifact@v4
