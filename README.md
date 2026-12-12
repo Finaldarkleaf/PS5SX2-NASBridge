@@ -1,14 +1,42 @@
 # PS5SX2-NASBridge
 
-Experimental PS5SX2 executable for testing Vulkan (RADV) and the existing NFS reader. Direct SMB2/SMB3 ISO and CHD streaming is planned after hardware validation.
+Baseline 1 reached the shelf and gameplay on PS5. SMB 1 adds direct, read-only network reads to the same RADV build. Hardware validation of SMB playback and NFS regression testing are pending.
 
-[Baseline 1 build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49027800325) passed linking and signing. Console testing is pending. The extracted `eboot.bin` is 40,755,678 bytes with SHA-256 `4aa46d5632428bfa33c202938e90190c05eb99282b452a3ee1e26d31830c8657`.
+## SMB 1
+
+[Build and download](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49029287982) · [Configuration template](ps5sx2-smb.ini.example) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/smb-test.yml)
+
+The extracted `eboot.bin` is 41,026,238 bytes. Its SHA-256 is `37e9bf2a3d9e7184fadcb824b8d94f17cd9e7c7cd1a1e9298b17ad91d163c950`.
+
+1. Back up the working executable and saves. Replace only the executable as described below.
+2. Create a dedicated NAS user with read-only permission to your game folder. Copy the example to `/data/ps5sx2-smb.ini` on the PS5 and edit the values locally. The password is plaintext. Keep the file private and out of logs, screenshots and commits.
+3. For `\\192.168.1.50\Games\PS2`, use the following layout. Use an empty `folder=` for the share root or forward slashes for nested folders. Keep one field per line without quotes or spaces around the equals sign. An optional `domain=` is supported.
+   
+```ini
+server=192.168.1.50
+share=Games
+folder=PS2
+username=ps5reader
+password=REPLACE_LOCALLY
+version=auto
+```
+
+4. Restart the emulator. One SMB share is mounted automatically alongside existing NFS entries. Its virtual path is `/nfs/@smb` because it uses the existing network file layer. Leave NFS settings unchanged. Look for `SMB mounted` in the boot log. The client requests signing and accepts SMB2 or SMB3 by default. Set `version=2` or `version=3` to restrict negotiation.
+5. Test an ISO and a CHD that are only on the NAS. Check cover browsing, gameplay, a level change, returning to the shelf and reopening each title. Check an existing NFS game and a local game afterward. To disable SMB, remove the configuration file and restart.
+
+The [integration patch](smb/stream.patch) adds directory listing, stat, open, positioned reads and close using [libsmb2](https://github.com/sahlberg/libsmb2/tree/3284118c1d94a09cbb87b2457e88dfca27c4fde5). Existing emulator code handles read-ahead, seeking and CHD decompression. [Build the client](.github/workflows/smb-client.yml) before [linking SMB](.github/workflows/smb-link.yml) if the pinned client artifact expires. Update the client run ID in the link workflow after rebuilding.
+
+## Baseline and rollback
+
+[Host checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49029457234) passed with signed SMB2 and SMB3 on Samba using synthetic files over 4 GiB. They exercise the file layer, not game decoding.
+
+[Baseline 1 build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49027800325) passed linking and signing. The shelf and gameplay were confirmed on PS5. The extracted `eboot.bin` is 40,755,678 bytes with SHA-256 `4aa46d5632428bfa33c202938e90190c05eb99282b452a3ee1e26d31830c8657`.
 
 ## Test on an existing PS5SX2 installation
 
 1. With the original executable, check the shelf and a local game. Note the firmware, PS5SX2 version and graphics settings.
 2. Close PS5SX2. Back up saves, settings and the original `/data/homebrew/PPSA99203/eboot.bin` outside the app folder.
-3. From a successful [link run](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/emulator-link.yml), download `ps5sx2-nasbridge-experimental-eboot`. Extract it and compare the file's SHA-256 with the link log. Replace only `eboot.bin`. Keep the existing assets, `sce_sys`, `sce_module/libc.prx` and Helper.
+3. From a successful [link run](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/emulator-link.yml), download `ps5sx2-nasbridge-smb-1-eboot` for SMB or `ps5sx2-nasbridge-experimental-eboot` for the baseline. Extract it and compare the file's SHA-256 with the link log. Replace only `eboot.bin`. Keep the existing assets, `sce_sys`, `sce_module/libc.prx` and Helper.
 4. Check the shelf, controller input and cover rendering. Launch the same local game, check picture and audio, then return to the shelf.
 5. Test a known-good ISO and CHD over NFS. For each, play through a loading transition, return to the shelf and reopen the game. Record hangs, missing graphics or slow reads.
 6. If the app fails, close it and restore the original executable. Report the last successful step and sanitized `boot.log` and `stderr.log` from the configured PCSX2 data folder. Remove private paths and credentials. Never share `achievements-secrets.ini`.
