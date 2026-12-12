@@ -14,6 +14,11 @@ int main(int argc, char** argv) {
     auto shares=OrbisNfs::MountAll(5000);
     assert(shares.size()==1);
     fprintf(stderr,"%s\n", shares.front().state.c_str());
+    if (!strcmp(argv[1],"missing")) {
+        assert(!shares.front().mounted);
+        assert(shares.front().state.find("share denied/error") != std::string::npos);
+        return 0;
+    }
     if (!strcmp(argv[1],"stall")) {
         assert(!shares.front().mounted);
         assert(shares.front().state.find("dialect negotiation") != std::string::npos);
