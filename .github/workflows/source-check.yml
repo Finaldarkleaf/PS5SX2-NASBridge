@@ -1,0 +1,25 @@
+name: Upstream source validation
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/source-check.yml'
+permissions:
+  contents: read
+jobs:
+  source-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Retrieve pinned PS5SX2 source
+        run: |
+          git clone --no-checkout https://github.com/Swordpdf/PS5SX2.git upstream
+          git -C upstream checkout fbc5c7ab35fff570484fb0fa3ae3b2610742da27
+          git -C upstream submodule update --init --recursive
+          git -C upstream rev-parse HEAD
+      - name: Inspect build prerequisites
+        run: |
+          test -f upstream/ps5/coreorbis/Makefile.vk
+          cat upstream/ps5/README.md
+          cmake --version
+          ninja --version
+          clang --version
