@@ -1,0 +1,6 @@
+server=192.168.1.50
+share=Games
+folder=PS2
+username=ps5reader
+password=REPLACE_LOCALLY
+version=auto
