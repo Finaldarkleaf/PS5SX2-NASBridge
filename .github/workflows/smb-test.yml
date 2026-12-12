@@ -79,5 +79,9 @@ jobs:
           for v in 2 3 auto; do
             printf 'server=127.0.0.1:1445\nshare=Games\nfolder=PS2\nguest=true\nversion=%s\n' "$v" > test.ini
             timeout 45 ./test-stream "${v/auto/3}" 2>&1 | tee guest.log
-            grep -F "SMB mounted as guest" guest.log
+            if [[ "$v" == 2 ]]; then
+              grep -F "SMB mounted as guest" guest.log
+            else
+              grep -E "SMB (mounted as guest|anonymous), dialect 0x03" guest.log
+            fi
           done
