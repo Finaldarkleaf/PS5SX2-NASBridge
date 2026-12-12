@@ -1,0 +1,55 @@
+name: PS5 shader libraries
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ps5-shaders.yml'
+permissions:
+  contents: read
+jobs:
+  cross-compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18 llvm-18 cmake ninja-build unzip
+      - name: Prepare SDK
+        run: |
+          curl --fail --location --retry 3 https://github.com/ps5-payload-dev/sdk/releases/download/v0.44/ps5-payload-sdk.zip -o sdk.zip
+          unzip -q sdk.zip -d sdk
+          toolchain="$(find "$PWD/sdk" -name prospero.cmake -print -quit)"
+          test -n "$toolchain"
+          sdk="$(dirname "$(dirname "$toolchain")")"
+          echo "PS5_PAYLOAD_SDK=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+          echo "TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+          ls -la "$sdk/bin"
+          cat "$toolchain"
+      - name: Configure compiler paths
+        run: |
+          mkdir -p "$PWD/llvm-bin"
+          for tool in clang clang++ ld.lld llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-strip; do
+            p="$(command -v "$tool-18" || command -v "$tool")"
+            ln -s "$p" "$PWD/llvm-bin/$tool"
+          done
+          echo "$PWD/llvm-bin" >> "$GITHUB_PATH"
+          echo "LLVM_CONFIG=$(command -v llvm-config-18)" >> "$GITHUB_ENV"
+          echo "LLVM_PATH=$PWD/llvm-bin" >> "$GITHUB_ENV"
+      - name: Retrieve pinned glslang
+        run: |
+          git clone https://github.com/KhronosGroup/glslang.git
+          git -C glslang checkout 275822a6261ee689aadb1da5f09a0ec2f058685c
+      - name: Configure PS5 static libraries
+        run: |
+          cmake -S glslang -B build-ps5 -G Ninja -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" -DCMAKE_BUILD_TYPE=Release -DENABLE_OPT=OFF -DENABLE_HLSL=OFF -DENABLE_GLSLANG_BINARIES=OFF -DGLSLANG_TESTS=OFF
+      - name: Compile
+        run: cmake --build build-ps5 --parallel 2
+      - name: Collect libraries
+        run: |
+          find build-ps5 -name '*.a' -print
+          test -n "$(find build-ps5 -name '*.a' -print -quit)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps5-glslang-static
+          path: build-ps5/**/*.a
+          if-no-files-found: error
