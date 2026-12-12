@@ -2,13 +2,16 @@ name: Build PS5 SMB client
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/smb-client.yml']
+    paths: ['.github/workflows/smb-client.yml', 'smb/prepare-client.py', 'smb/smb2_compat.c']
 permissions:
   contents: read
 jobs:
   client:
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Prepare client and SDK
         run: |
           sudo apt-get update
@@ -26,6 +29,15 @@ jobs:
             echo "#define HAVE_$feature 1"
           done > include/config.h
           echo '#define _U_ __attribute__((unused))' >> include/config.h
+          cat >> include/config.h <<'EOF'
+          #ifndef SOL_TCP
+          #define SOL_TCP 6
+          #endif
+          #define getaddrinfo smb2_getaddrinfo
+          #define freeaddrinfo smb2_freeaddrinfo
+          EOF
+          python3 ../smb/prepare-client.py .
+          "$PS5_PAYLOAD_SDK/bin/prospero-clang" -O2 -Iinclude -c ../smb/smb2_compat.c -o compat-ps5.o
           failed=0
           for src in $(awk '/^    .*\.c$/ {print $1}' lib/sources.cmake) aes_apple.c; do
             "$PS5_PAYLOAD_SDK/bin/prospero-clang" -O2 -DHAVE_CONFIG_H -Iinclude -Ilib -Iinclude/smb2 -c "lib/$src" -o "$src.o" || failed=1
