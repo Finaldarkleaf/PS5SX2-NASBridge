@@ -127,7 +127,7 @@ jobs:
           stop = s.index('  return dirs;', end)
           block = s[end:stop]
           split = block.index('    if (s.mounted)')
-          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"nasbridge-smb-6\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
+          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"nasbridge-smb-7\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
           on_share = "    if (s.url == \"smb://nas\")\n    {\n      status = s.state;\n      if (s.mounted)\n      {\n        report(status + \" - listing folder\");\n        if (DIR* d = opendir(s.mount_point.c_str()))\n        {\n          int count = 0;\n          while (const dirent* e = readdir(d))\n          {\n            const char* ext = strrchr(e->d_name, '.');\n            if (ext && (!strcasecmp(ext, \".iso\") || !strcasecmp(ext, \".chd\"))) ++count;\n          }\n          closedir(d);\n          status += \" - \" + std::to_string(count) + \" ISO/CHD entries in top folder\";\n        }\n        else status += \" - directory open failed, errno \" + std::to_string(errno);\n      }\n    }\n"
           after = '  report(status);\n  sys_notify(status.c_str());\n'
           p.write_text(s[:start] + before + block[:split] + on_share + block[split:] + after + s[stop:])
@@ -147,22 +147,49 @@ jobs:
             --redefine-sym __wrap_fflush=radv_wrap_fflush "$PS5_RADV_PLATFORM" platform.a
           export PS5_RADV_PLATFORM="$PWD/platform.a"
           nfs="$core/obj-vk/shim/orbis-shims/OrbisNfs.o"
-          llvm-objcopy-18 --redefine-sym __real_fclose=radv_wrap_fclose \
+          # RADV's --defsym redirects these calls straight to local storage.
+          # Supply concrete network-aware entry points and route only their
+          # local fallbacks to the matching platform functions.
+          sed -i 's/    radv_flags+=("--defsym=\$name=ps5_\$name")/    case "$name" in opendir|readdir|closedir|access) ;; *) radv_flags+=("--defsym=$name=ps5_$name") ;; esac/' "$core/link-radv.sh"
+          grep -F 'case "$name" in opendir|readdir|closedir|access)' "$core/link-radv.sh"
+          redirects=()
+          for fn in opendir readdir closedir access; do
+            redirects+=(--redefine-sym "__wrap_$fn=$fn" --redefine-sym "__real_$fn=ps5_$fn")
+          done
+          llvm-objcopy-18 "${redirects[@]}" --redefine-sym __real_fclose=radv_wrap_fclose \
             --redefine-sym __real_fflush=radv_wrap_fflush "$nfs"
           while IFS= read -r name || [[ -n "$name" ]]; do
             [[ -z "$name" || "$name" == \#* ]] && continue
-            [[ "$name" == fclose || "$name" == fflush ]] && continue
+            [[ "$name" == fclose || "$name" == fflush || "$name" == access ]] && continue
             LLD_EXTRA+=" --wrap=$name"
           done < "$core/orbis-shims/OrbisNfs.wrap"
-          LLD_EXTRA+=" --wrap=opendir --wrap=readdir --wrap=closedir $PWD/client/libsmb2.a"
-          PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG=nasbridge-smb-6 ORBIS_TEST_BUILD=0 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
+          LLD_EXTRA+=" $PWD/client/libsmb2.a"
+          PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG=nasbridge-smb-7 ORBIS_TEST_BUILD=0 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
           test -s upstream/ps5/build-radv/app/eboot.bin
-          for symbol in smb2_pread __wrap_opendir __wrap_fopen radv_wrap_fclose; do
+          for symbol in smb2_pread opendir readdir closedir access __wrap_fopen radv_wrap_fclose; do
             grep -E " [Tt] $symbol$" upstream/ps5/build-radv/build/llvm-pie.nm
           done
+          nmfile=upstream/ps5/build-radv/build/llvm-pie.nm
+          for fn in opendir readdir closedir access; do
+            entry=$(awk -v f="$fn" '$3==f && $2~/^[Tt]$/ {print $1}' "$nmfile")
+            localfn=$(awk -v f="ps5_$fn" '$3==f && $2~/^[Tt]$/ {print $1}' "$nmfile")
+            echo "$fn network=$entry local=$localfn"
+            test -n "$entry" && test -n "$localfn" && test "$entry" != "$localfn" || exit 1
+          done
+          llvm-nm-18 -u "$core/obj-vk/frontend/fe_games.o" | grep -E ' (opendir|readdir|closedir|stat)
+          name: ps5sx2-nasbridge-smb-7-eboot
+          path: upstream/ps5/build-radv/app/eboot.bin
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: link-diagnostics
+          path: link.log
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v4
         with:
-          name: ps5sx2-nasbridge-smb-6-eboot
+          name: ps5sx2-nasbridge-smb-7-eboot
           path: upstream/ps5/build-radv/app/eboot.bin
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

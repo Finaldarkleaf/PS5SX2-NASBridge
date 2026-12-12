@@ -27,7 +27,7 @@
 +    void trace(const char* msg) {
 +#ifdef __PROSPERO__
 +        if (FILE* log = std::fopen("/data/ps5sx2-smb-status.txt","wb")) {
-+            std::fprintf(log,"nasbridge-smb-6\nSMB: %s\n",msg);
++            std::fprintf(log,"nasbridge-smb-7\nSMB: %s\n",msg);
 +            std::fclose(log);
 +        }
 +#endif
@@ -150,7 +150,7 @@
 +        rootUntil = Now() + kListingSeconds;
 +        char msg[64];
 +        std::snprintf(msg,sizeof(msg),anonymous ? "SMB anonymous, dialect 0x%04x" : guest ? "SMB mounted as guest, dialect 0x%04x" : "SMB mounted, dialect 0x%04x",unsigned(smb2_get_dialect(ctx)));
-+        state=msg;
++        state=std::string(msg)+" - "+std::to_string(root.size())+" SMB entries";
 +        return true;
 +    }
 +};
