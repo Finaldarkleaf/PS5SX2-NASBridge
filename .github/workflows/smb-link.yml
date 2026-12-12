@@ -176,17 +176,10 @@ jobs:
             echo "$fn network=$entry local=$localfn"
             test -n "$entry" && test -n "$localfn" && test "$entry" != "$localfn" || exit 1
           done
-          llvm-nm-18 -u "$core/obj-vk/frontend/fe_games.o" | grep -E ' (opendir|readdir|closedir|stat)
-          name: ps5sx2-nasbridge-smb-7-eboot
-          path: upstream/ps5/build-radv/app/eboot.bin
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: link-diagnostics
-          path: link.log
-          if-no-files-found: ignore
-
+          llvm-nm-18 -u "$core/obj-vk/frontend/fe_games.o" > frontend-imports.txt
+          for fn in opendir readdir closedir; do
+            grep -E " U $fn$" frontend-imports.txt
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ps5sx2-nasbridge-smb-7-eboot
