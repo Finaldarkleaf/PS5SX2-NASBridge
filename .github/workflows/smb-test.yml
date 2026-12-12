@@ -41,6 +41,8 @@ jobs:
         run: |
           mkdir -p /tmp/discs/PS2
           python3 - <<'PY'
+          for i in range(1809):
+              open('/tmp/discs/PS2/Fixture%d.chd' % i,'wb').close()
           for name in ['Disc 1.iso','Disc 2.chd']:
               with open('/tmp/discs/PS2/'+name,'wb') as f:
                   f.write(bytes(range(251))*800)
@@ -78,8 +80,8 @@ jobs:
           sudo ss -lntp | grep ':1445'
           for v in 2 3 auto; do
             printf 'server=127.0.0.1:1445\nshare=Games\nfolder=PS2\nguest=true\nversion=%s\n' "$v" > test.ini
-            timeout 45 ./test-stream "${v/auto/3}" 2>&1 | tee guest.log
-            if [[ "$v" == 2 ]]; then
+            timeout 45 ./test-stream "${v/auto/2}" 2>&1 | tee guest.log
+            if [[ "$v" != 3 ]]; then
               grep -F "SMB mounted as guest" guest.log
             else
               grep -E "SMB (mounted as guest|anonymous), dialect 0x03" guest.log
