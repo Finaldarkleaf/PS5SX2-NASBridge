@@ -1,24 +1,26 @@
 # PS5SX2-NASBridge
 
-Baseline 1 reached the shelf and gameplay on PS5. SMB Test 6 adds direct, read-only network reads to the same RADV build. Hardware validation of SMB playback and NFS regression testing are pending.
+Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. Hardware validation of SMB playback and NFS regression testing are pending.
 
-## SMB Test 6
+## SMB Test 7
 
-[Build and download](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49036570735) · [Configuration template](ps5sx2-smb.ini.example) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/smb-test.yml)
+[Build and download](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49040600148) · [Configuration template](ps5sx2-smb.ini.example) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/smb-test.yml)
 
-The extracted `eboot.bin` is 41,036,926 bytes. Its SHA-256 is `76af4ae59083dafa5b80bdd1c0a464a53c9cfcd3108682bfec005cd14f512932`.
+The extracted `eboot.bin` is 41,037,486 bytes. Its SHA-256 is `461785f92897a03621731ecacd37634ea9accef9fb881ab5e9845b8f1cf9131e`.
 
 ### Guest access
 
 Use the new executable above and edit [ps5sx2-smb.ini](ps5sx2-smb.ini) locally. Set the server, share and folder. Copy it to `/data/ps5sx2-smb.ini` and restart. Keep `guest=true` and omit username, password and domain. The NAS must allow guest access. Use only a read-only games share on a trusted LAN. Guest sessions lack signing and encryption. Failed authenticated connections never retry as guest.
 
-Test 6 checks socket readiness before reads and returns control after each complete reply chain. The status distinguishes a share error from acceptance. Host tests run on normal and forced-blocking sockets. Console testing remains pending.
+Test 6 mounted a guest share on PS5 over SMB 2.1, then the emulator reported directory open error 45. Test 7 routes directory calls and access checks through the network layer before local RADV fallback. Compare the raw SMB entry count and top-level ISO/CHD count in the status file. The raw count can include folders and other files.
 
-Use a numeric IPv4 address for the server. Test 6 uses the PS5 IPv4 resolver from NASBridge Library and reports connection stages in the status file. Each guest connection attempt has a three-second poll deadline. The host tests include a server that accepts TCP but never replies to SMB negotiation.
+Test 7 checks socket readiness before reads and returns control after each complete reply chain. The status distinguishes a share error from acceptance. Host tests run on normal and forced-blocking sockets. Console testing remains pending.
 
-With guest access and `version=auto`, Test 6 tries SMB2 with the username `guest` and a blank password first. If that fails, normal negotiation follows, with anonymous fallback on access denial. The initial SMB wait is limited to 10 seconds. The scanner reuses the root listing for 30 seconds. Check `/data/ps5sx2-smb-status.txt` for the startup stage. If startup stalls, close the app, temporarily rename the INI and relaunch to isolate network access.
+Use a numeric IPv4 address for the server. Test 7 uses the PS5 IPv4 resolver from NASBridge Library and reports connection stages in the status file. Each guest connection attempt has a three-second poll deadline. The host tests include a server that accepts TCP but never replies to SMB negotiation.
 
-[Host tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49036570736) passed on Samba with guest SMB 2.1, 3.1.1 and automatic negotiation, and with authenticated SMB 2.1 and 3.1.1.
+With guest access and `version=auto`, Test 7 tries SMB2 with the username `guest` and a blank password first. If that fails, normal negotiation follows, with anonymous fallback on access denial. The initial SMB wait is limited to 10 seconds. The scanner reuses the root listing for 30 seconds. Check `/data/ps5sx2-smb-status.txt` for the startup stage. If startup stalls, close the app, temporarily rename the INI and relaunch to isolate network access.
+
+[Host tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49040476520) passed on Samba with guest SMB 2.1, 3.1.1 and automatic negotiation, and with authenticated SMB 2.1 and 3.1.1.
 
 ### Authenticated setup
 
@@ -50,7 +52,7 @@ The [integration patch](smb/stream.patch) adds directory listing, stat, open, po
 
 1. With the original executable, check the shelf and a local game. Note the firmware, PS5SX2 version and graphics settings.
 2. Close PS5SX2. Back up saves, settings and the original `/data/homebrew/PPSA99203/eboot.bin` outside the app folder.
-3. From a successful [link run](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/emulator-link.yml), download `ps5sx2-nasbridge-smb-6-eboot` for SMB or `ps5sx2-nasbridge-experimental-eboot` for the baseline. Extract it and compare the file's SHA-256 with the link log. Replace only `eboot.bin`. Keep the existing assets, `sce_sys`, `sce_module/libc.prx` and Helper.
+3. From a successful [link run](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/emulator-link.yml), download `ps5sx2-nasbridge-smb-7-eboot` for SMB or `ps5sx2-nasbridge-experimental-eboot` for the baseline. Extract it and compare the file's SHA-256 with the link log. Replace only `eboot.bin`. Keep the existing assets, `sce_sys`, `sce_module/libc.prx` and Helper.
 4. Check the shelf, controller input and cover rendering. Launch the same local game, check picture and audio, then return to the shelf.
 5. Test a known-good ISO and CHD over NFS. For each, play through a loading transition, return to the shelf and reopen the game. Record hangs, missing graphics or slow reads.
 6. If the app fails, close it and restore the original executable. Report the last successful step and sanitized `boot.log` and `stderr.log` from the configured PCSX2 data folder. Remove private paths and credentials. Never share `achievements-secrets.ini`.
