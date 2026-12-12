@@ -8,6 +8,23 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <dlfcn.h>
+#include <string>
+
+// Test stand-ins for the local directory API supplied by RADV.
+extern "C" DIR* ps5_opendir(const char* path) {
+    return reinterpret_cast<decltype(&opendir)>(dlsym(RTLD_NEXT,"opendir"))(path);
+}
+extern "C" dirent* ps5_readdir(DIR* d) {
+    return reinterpret_cast<decltype(&readdir)>(dlsym(RTLD_NEXT,"readdir"))(d);
+}
+extern "C" int ps5_closedir(DIR* d) {
+    return reinterpret_cast<decltype(&closedir)>(dlsym(RTLD_NEXT,"closedir"))(d);
+}
+extern "C" int ps5_access(const char* path, int mode) {
+    return reinterpret_cast<decltype(&access)>(dlsym(RTLD_NEXT,"access"))(path,mode);
+}
+
 int main(int argc, char** argv) {
     assert(argc==2);
     OrbisNfs::SetShares("");
@@ -26,11 +43,20 @@ int main(int argc, char** argv) {
     }
     assert(shares.front().mounted);
     assert(shares.front().state.find(std::string("0x0")+argv[1])!=std::string::npos);
+    auto* local=opendir(".");
+    assert(local && readdir(local) && closedir(local)==0 && access("test.ini", R_OK)==0);
     auto* dir=opendir("/nfs/@smb");
     assert(dir);
-    int files=0;
-    while (auto* e=readdir(dir))
+    int files=0, total=0;
+    while (auto* e=readdir(dir)) {
+        std::string path=std::string("/nfs/@smb/")+e->d_name;
+        struct stat st{};
+        assert(stat(path.c_str(),&st)==0 && S_ISREG(st.st_mode));
+        ++total;
         if (!strcmp(e->d_name,"Disc 1.iso") || !strcmp(e->d_name,"Disc 2.chd")) ++files;
+    }
+    assert(total==1811 && access("/nfs/@smb/Disc 1.iso",R_OK)==0);
+    fprintf(stderr,"Verified %d remote entries and local fallback\n",total);
     assert(files==2 && closedir(dir)==0);
     for (auto path : {"/nfs/@smb/Disc 1.iso", "/nfs/@smb/Disc 2.chd"}) {
         struct stat st{};

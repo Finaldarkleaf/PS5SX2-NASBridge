@@ -40,9 +40,21 @@ jobs:
           CC=clang-18
           san=()
           source <(sed -n '/^nfs_flags=/,/^wait$/p; /^wraps=()/,/^wraps+=/p' "$here/test-nfs.sh")
+          # Mirror PS5 direct directory bindings, using libc for local paths.
+          args=()
+          for name in opendir readdir closedir access; do
+            args+=(--redefine-sym "__wrap_$name=$name" --redefine-sym "__real_$name=ps5_$name")
+          done
+          filtered=()
+          for flag in "${wraps[@]}"; do
+            case "$flag" in *=opendir|*=closedir|*=readdir|*=access) continue;; esac
+            filtered+=("$flag")
+          done
           clang++-18 -std=c++20 -O1 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -DORBIS_NFS_WRAP_DIRS -DSMB_CONFIG='"test.ini"' \
-            -I"$coreorbis/include-orbis" -I"$nfs/include" -Iclient/include smb/test.cpp "$coreorbis/orbis-shims/OrbisNfs.cpp" \
-            "${objs[@]}" "${wraps[@]}" build/lib/libsmb2.a -lpthread -o test-stream
+            -I"$coreorbis/include-orbis" -I"$nfs/include" -Iclient/include -c "$coreorbis/orbis-shims/OrbisNfs.cpp" -o network.o
+          objcopy "${args[@]}" network.o
+          clang++-18 -std=c++20 -O1 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -I"$coreorbis/include-orbis" smb/test.cpp network.o \
+            "${objs[@]}" "${filtered[@]}" -ldl build/lib/libsmb2.a -lpthread -o test-stream
       - name: Exercise both dialect families on loopback
         run: |
           mkdir -p /tmp/discs/PS2
