@@ -68,14 +68,16 @@ jobs:
             printf 'server=127.0.0.1:1445\nshare=Games\nfolder=PS2\nusername=%s\npassword=%s\nversion=%s\n' "$(id -un)" "$pass" "$v" > test.ini
             timeout 45 ./test-stream "$v"
           done
-      - name: Exercise explicit anonymous access on a read-only guest share
+      - name: Exercise named guest access on a read-only guest share
         run: |
           sed -i 's/server signing = mandatory/server signing = auto/' smb.conf
+          sed -i '/^\[global\]/a map to guest = Bad User' smb.conf
           echo 'guest ok = yes' >> smb.conf
           sudo install -m 644 smb.conf /etc/samba/smb.conf
           sudo systemctl restart smbd
           sudo ss -lntp | grep ':1445'
           for v in 2 3 auto; do
             printf 'server=127.0.0.1:1445\nshare=Games\nfolder=PS2\nguest=true\nversion=%s\n' "$v" > test.ini
-            timeout 45 ./test-stream "${v/auto/3}"
+            timeout 45 ./test-stream "${v/auto/3}" 2>&1 | tee guest.log
+            grep -F "SMB mounted as guest" guest.log
           done
