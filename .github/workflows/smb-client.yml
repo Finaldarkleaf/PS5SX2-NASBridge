@@ -1,0 +1,37 @@
+name: Build PS5 SMB client
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/smb-client.yml']
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Prepare client and SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 lld-18
+          curl -fsSL --retry 3 https://github.com/ps5-payload-dev/sdk/releases/download/v0.44/ps5-payload-sdk.zip -o sdk.zip
+          unzip -q sdk.zip
+          git clone https://github.com/sahlberg/libsmb2.git
+          git -C libsmb2 checkout 3284118c1d94a09cbb87b2457e88dfca27c4fde5
+      - name: Cross compile libsmb2
+        run: |
+          export LLVM_PATH=/usr/lib/llvm-18/bin PS5_PAYLOAD_SDK="$PWD/ps5-payload-sdk"
+          mkdir client
+          cd libsmb2
+          for feature in ARPA_INET_H ERRNO_H FCNTL_H INTTYPES_H LINGER NETDB_H NETINET_IN_H NETINET_TCP_H POLL_H SOCKADDR_LEN SOCKADDR_STORAGE SOCK_SIN_LEN STDINT_H STDIO_H STDLIB_H STRINGS_H STRING_H SYS_IOCTL_H SYS_SOCKET_H SYS_STAT_H SYS_TIME_H SYS_TYPES_H SYS_UIO_H TIME_H UNISTD_H; do
+            echo "#define HAVE_$feature 1"
+          done > include/config.h
+          for src in $(awk '/^    .*\.c$/ {print $1}' lib/sources.cmake) aes_apple.c; do
+            "$PS5_PAYLOAD_SDK/bin/prospero-clang" -O2 -DHAVE_CONFIG_H -Iinclude -Ilib -Iinclude/smb2 -c "lib/$src" -o "$src.o"
+          done
+          llvm-ar-18 rcs ../client/libsmb2.a *.o
+          cp -r include ../client/
+          git rev-parse HEAD > ../client/revision
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps5-libsmb2
+          path: client/
