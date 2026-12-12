@@ -23,8 +23,11 @@ jobs:
         run: |
           git clone https://github.com/mihawk-99/PS5_Vulkan.git
           git -C PS5_Vulkan checkout 3f3ee69
-          git clone https://github.com/mihawk-99/PS5_Mesa.git
-          git -C PS5_Mesa checkout 0b2d6d1a61d9bbf89cf8beb88a696144f67c61f8
+          git init PS5_Mesa
+          git -C PS5_Mesa remote add origin https://github.com/mihawk-99/PS5_Mesa.git
+          git -C PS5_Mesa fetch --depth=1 origin 0b2d6d1a61d9bbf89cf8beb88a696144f67c61f8
+          git -C PS5_Mesa checkout --detach FETCH_HEAD
+          git -C PS5_Mesa rev-parse HEAD
           git clone https://github.com/mihawk-99/PS5_PayloadSDK.git
           git -C PS5_PayloadSDK checkout 95c08f27386fc698f6bbe21dde3030140a41d10b
       - name: Restore RADV cache
@@ -43,6 +46,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ps5-radv-release
+          include-hidden-files: true
           path: |
             PS5_Vulkan/.deps/native/radv-release/
             PS5_Vulkan/.deps/native/ps5-payload-sdk/target/lib/libps5platform.a
@@ -51,5 +55,6 @@ jobs:
         if: always()
         with:
           name: radv-build-logs
+          include-hidden-files: true
           path: PS5_Vulkan/.deps/**/*.log
           if-no-files-found: ignore
