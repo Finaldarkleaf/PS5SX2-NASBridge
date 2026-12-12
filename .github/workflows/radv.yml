@@ -1,0 +1,55 @@
+name: Build PS5 RADV
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/radv.yml'
+permissions:
+  contents: read
+jobs:
+  radv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 llvm-18 llvm-18-dev libclang-18-dev libclang-cpp18-dev libclc-18-dev libllvmspirvlib-18-dev spirv-tools glslang-tools ninja-build cmake pkg-config python3-venv python3-mako python3-yaml python3-packaging bison flex rsync zlib1g-dev libdrm-dev libelf-dev libexpat1-dev
+          python3 -m venv --system-site-packages "$PWD/venv"
+          "$PWD/venv/bin/pip" install meson==1.12.1 mako pyyaml packaging
+          echo "$PWD/venv/bin" >> "$GITHUB_PATH"
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+      - name: Fetch documented RADV revisions
+        run: |
+          git clone https://github.com/mihawk-99/PS5_Vulkan.git
+          git -C PS5_Vulkan checkout 3f3ee69
+          git clone https://github.com/mihawk-99/PS5_Mesa.git
+          git -C PS5_Mesa checkout 0b2d6d1a61d9bbf89cf8beb88a696144f67c61f8
+          git clone https://github.com/mihawk-99/PS5_PayloadSDK.git
+          git -C PS5_PayloadSDK checkout 95c08f27386fc698f6bbe21dde3030140a41d10b
+      - name: Restore RADV cache
+        uses: actions/cache@v4
+        with:
+          path: PS5_Vulkan/.deps/native
+          key: radv-3f3ee69-mesa-0b2d6d1-sdk-95c08f2-ubuntu24-llvm18-v1
+      - name: Prepare platform SDK
+        run: PS5_PAYLOAD_SDK_FORK="$PWD/PS5_PayloadSDK" BUILD_JOBS=2 bash PS5_Vulkan/tools/setup-native-dependencies.sh
+      - name: Build RADV
+        run: PS5_MESA_FORK="$PWD/PS5_Mesa" MESON="$(command -v meson)" bash PS5_Vulkan/tools/build-radv.sh release
+      - name: Verify archive
+        run: |
+          test -s PS5_Vulkan/.deps/native/radv-release/lib/libvulkan_radeon.ps5.a
+          cat PS5_Vulkan/.deps/native/radv-release/PROVENANCE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps5-radv-release
+          path: |
+            PS5_Vulkan/.deps/native/radv-release/
+            PS5_Vulkan/.deps/native/ps5-payload-sdk/target/lib/libps5platform.a
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: radv-build-logs
+          path: PS5_Vulkan/.deps/**/*.log
+          if-no-files-found: ignore
