@@ -8,13 +8,14 @@
 +#define SMB_CONFIG "/data/ps5sx2-smb.ini"
 +#endif
  #include <vector>
-@@ -141,2 +146,74 @@
+@@ -141,2 +146,79 @@
  // ---- shares ----
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Included inside OrbisNfs. All client operations run under Share::mutex.
 +struct SmbClient {
 +    smb2_context* ctx = nullptr;
 +    std::string host, share, folder, user, password, domain, version = "auto";
++    bool guest = false;
 +    ~SmbClient() { reset(); }
 +    void reset() {
 +        if (ctx) smb2_destroy_context(ctx);
@@ -40,11 +41,14 @@
 +            else if (key=="password") password=value;
 +            else if (key=="domain") domain=value;
 +            else if (key=="version") version=value;
++            else if (key=="guest" && (value=="true" || value=="false")) guest=(value=="true");
 +            else valid=false;
 +        }
 +        valid = valid && !std::ferror(file);
 +        std::fclose(file);
-+        if (!valid || host.empty() || share.empty() || user.empty() || password.empty() ||
++        if (!valid || host.empty() || share.empty() || (guest ?
++            (!user.empty() || !password.empty() || !domain.empty()) :
++            (user.empty() || password.empty())) ||
 +            host.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:")!=std::string::npos ||
 +            share.find_first_of("/\\")!=std::string::npos ||
 +            folder.find('\\')!=std::string::npos ||
@@ -67,27 +71,28 @@
 +                             version=="3" ? SMB2_VERSION_ANY3 : SMB2_VERSION_ANY);
 +        smb2_set_authentication(ctx,SMB2_SEC_NTLMSSP);
 +        smb2_set_user(ctx,user.c_str());
-+        smb2_set_password(ctx,password.c_str());
++        // A null password selects anonymous NTLMSSP. Never retry a failed login as guest.
++        smb2_set_password(ctx,guest ? nullptr : password.c_str());
 +        if (!domain.empty()) smb2_set_domain(ctx,domain.c_str());
-+        smb2_set_sign(ctx,1);
++        smb2_set_sign(ctx,guest ? 0 : 1);
 +        int rc=smb2_connect_share(ctx,host.c_str(),share.c_str(),user.c_str());
 +        if (rc) { state="SMB connection failed ("+std::to_string(rc)+")"; reset(); return false; }
 +        auto* dir=smb2_opendir(ctx,folder.empty() ? "" : folder.c_str()+1);
 +        if (!dir) { state="SMB folder unavailable"; reset(); return false; }
 +        smb2_closedir(ctx,dir);
 +        char msg[64];
-+        std::snprintf(msg,sizeof(msg),"SMB mounted, dialect 0x%04x",unsigned(smb2_get_dialect(ctx)));
++        std::snprintf(msg,sizeof(msg),guest ? "SMB mounted as guest, dialect 0x%04x" : "SMB mounted, dialect 0x%04x",unsigned(smb2_get_dialect(ctx)));
 +        state=msg;
 +        return true;
 +    }
 +};
 +
  struct Share
-@@ -147,2 +224,3 @@
+@@ -147,2 +229,3 @@
  	std::mutex mutex; // the context: one call at a time; also guards everything below
 +	std::unique_ptr<SmbClient> smb;
  	nfs_context* nfs = nullptr;
-@@ -318,2 +396,9 @@
+@@ -318,2 +401,9 @@
  		return false;
 +	if (s.smb)
 +	{
@@ -97,7 +102,7 @@
 +		return s.mounted;
 +	}
  	std::vector<std::string> comps;
-@@ -443,2 +528,13 @@
+@@ -443,2 +533,13 @@
  
 +Attr FromSmb(const smb2_stat_64& st)
 +{
@@ -111,7 +116,7 @@
 +}
 +
  Attr FromNfs(const nfs_stat_64& st)
-@@ -519,2 +615,10 @@
+@@ -519,2 +620,10 @@
  	g_rpcs++;
 +	if (s.smb)
 +	{
@@ -122,23 +127,23 @@
 +		return 0;
 +	}
  	const int rc = follow ? nfs_stat64(s.nfs, inner.c_str(), &ns) : nfs_lstat64(s.nfs, inner.c_str(), &ns);
-@@ -562,2 +666,3 @@
+@@ -562,2 +671,3 @@
  	std::shared_ptr<Share> share;
 +	smb2fh* remote = nullptr;
  	nfsfh* fh = nullptr;
-@@ -623,3 +728,5 @@
+@@ -623,3 +733,5 @@
  		// nfs_pread answers at most the server's read size (often 64 KB to 1 MB) a call.
 -		const int r = nfs_pread(s.nfs, f.fh, dst + got, n - got, off + got);
 +		const int r = s.smb ? smb2_pread(s.smb->ctx, f.remote, dst + got,
 +			std::min<size_t>(n - got, smb2_get_max_read_size(s.smb->ctx)), off + got)
 +			: nfs_pread(s.nfs, f.fh, dst + got, n - got, off + got);
  		g_rpcs++;
-@@ -629,3 +736,3 @@
+@@ -629,3 +741,3 @@
  				Log("reading %s at %llu: %s", f.path.c_str(), static_cast<unsigned long long>(off + got),
 -					nfs_get_error(s.nfs) ? nfs_get_error(s.nfs) : "?");
 +					s.smb ? "SMB read failed" : (nfs_get_error(s.nfs) ? nfs_get_error(s.nfs) : "?"));
  			f.error = true;
-@@ -722,2 +829,19 @@
+@@ -722,2 +834,19 @@
  		const std::string inner = Inner(s, w.rest);
 +		if (s.smb)
 +		{
@@ -158,22 +163,22 @@
 +		else
 +		{
  		nfsfh* fh = nullptr;
-@@ -740,2 +864,3 @@
+@@ -740,2 +869,3 @@
  		f->attr = FromNfs(st);
 +		}
  	}
-@@ -757,3 +882,4 @@
+@@ -757,3 +887,4 @@
  		std::lock_guard<std::mutex> lock(f->share->mutex);
 -		nfs_close(f->share->nfs, f->fh);
 +		if (f->remote) smb2_close(f->share->smb->ctx, f->remote);
 +		else nfs_close(f->share->nfs, f->fh);
  		Log("too many files open on shares (%d): %s not opened", kSlots, f->path.c_str());
-@@ -788,2 +914,4 @@
+@@ -788,2 +919,4 @@
  		std::lock_guard<std::mutex> lock(f->share->mutex);
 +		if (f->remote) smb2_close(f->share->smb->ctx, f->remote);
 +		f->remote = nullptr;
  		if (f->fh)
-@@ -955,2 +1083,12 @@
+@@ -955,2 +1088,12 @@
  	std::vector<std::string> points;
 +	auto client = std::make_unique<SmbClient>();
 +	if (client->load())
@@ -186,7 +191,7 @@
 +		shares.push_back(std::move(s));
 +	}
  	size_t at = 0;
-@@ -1060,2 +1198,19 @@
+@@ -1060,2 +1203,19 @@
  		const std::string inner = Inner(s, w.rest);
 +		if (s.smb)
 +		{
@@ -206,7 +211,7 @@
 +		else
 +		{
  		nfsdir* nd = nullptr;
-@@ -1085,2 +1240,3 @@
+@@ -1085,2 +1245,3 @@
  		nfs_closedir(s.nfs, nd);
 +		}
  	}
