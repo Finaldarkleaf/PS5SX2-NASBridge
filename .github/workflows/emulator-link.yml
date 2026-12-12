@@ -86,17 +86,22 @@ jobs:
           lib="$(find "$PWD/deps/glslang/build-ps5" -name libglslang.a -print -quit)"
           test -s "$lib"
           echo "GLSLANG_BUILD=$(dirname "$(dirname "$lib")")" >> "$GITHUB_ENV"
-          mkdir -p deps/agc-symbols
-          git clone --depth=1 https://github.com/DNNDHH/PS5-3.20_Libs.git deps/agc-source
+          # Only extract export names. Never compile the symbol listings.
+          symbols=b2a77c09cd71c01f34c790cfbe98c751a13262ad
           for name in libSceAgc libSceAgcDriver; do
-            file="$(find deps/agc-source -name "$name.c" -print -quit)"
-            test -n "$file"
-            cp "$file" deps/agc-symbols/
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/DNNDHH/PS5-3.20_Libs/$symbols/$name.c" -o "$name.c"
+            sed -nE 's/^[[:space:]]*"\.global ([A-Za-z_][A-Za-z_0-9]*)\\n".*$/\1/p' "$name.c" | sort -u > "$name.exports"
+            test -s "$name.exports"
+            wc -l "$name.exports"
+            awk '{print ".globl "$1"\n.type "$1",@function\n"$1":\n.byte 0"}' "$name.exports" > "$name.s"
+            clang-18 -c "$name.s" -o "$name.o"
+            ld.lld-18 -shared -soname "$name.sprx" "$name.o" -o "$PS5_PAYLOAD_SDK/target/lib/$name.so"
           done
-          python3 upstream/ps5/tools/generate-agc-imports.py deps/agc-symbols "$PS5_PAYLOAD_SDK/target/lib"
+          test -s upstream/ps5/coreorbis/obj-vk/shim/orbis-shims/OrbisNfs.o
       - name: Link and sign experimental executable
         run: |
           set -o pipefail
+          export LLD_EXTRA="--no-dynamic-linker -z nodynamic-undefined-weak"
           PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG=nasbridge-baseline-1 ORBIS_TEST_BUILD=1 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
           test -s upstream/ps5/build-radv/app/eboot.bin
       - uses: actions/upload-artifact@v4
