@@ -1,0 +1,73 @@
+name: Compile PS5SX2 baseline
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/emulator-compile.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 llvm-18 cmake ninja-build unzip zlib1g-dev
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Retrieve pinned emulator
+        run: |
+          git clone --no-checkout https://github.com/Swordpdf/PS5SX2.git upstream
+          git -C upstream checkout fbc5c7ab35fff570484fb0fa3ae3b2610742da27
+          git -C upstream submodule update --init --recursive
+      - name: Prepare SDK and source dependencies
+        run: |
+          mkdir -p deps
+          curl --fail --location --retry 3 https://github.com/ps5-payload-dev/sdk/releases/download/v0.44/ps5-payload-sdk.zip -o sdk.zip
+          unzip -q sdk.zip -d sdk
+          toolchain="$(find "$PWD/sdk" -name prospero.cmake -print -quit)"
+          test -n "$toolchain"
+          sdk="$(dirname "$(dirname "$toolchain")")"
+          echo "PS5_PAYLOAD_SDK=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+          echo "PS5SX2_DEPS=$PWD/deps" >> "$GITHUB_ENV"
+          echo "LLVM_PATH=/usr/lib/llvm-18/bin" >> "$GITHUB_ENV"
+          git clone https://github.com/biojppm/rapidyaml.git deps/ryml
+          git -C deps/ryml checkout 0cd25a1
+          git -C deps/ryml submodule update --init --recursive
+          git clone https://github.com/KhronosGroup/glslang.git deps/glslang
+          git -C deps/glslang checkout 275822a6261ee689aadb1da5f09a0ec2f058685c
+          git clone --depth=1 --branch v2026.2 https://github.com/google/shaderc.git deps/shaderc
+      - name: Download host shader tools
+        uses: actions/download-artifact@v4
+        with:
+          name: host-glslang
+          run-id: 49018047390
+          github-token: ${{ github.token }}
+          path: host-shaders
+      - name: Configure shader tools
+        run: |
+          chmod +x host-shaders/bin/*
+          if ! test -x host-shaders/bin/glslangValidator; then
+            ln -s glslang host-shaders/bin/glslangValidator
+          fi
+          echo "$PWD/host-shaders/bin" >> "$GITHUB_PATH"
+      - name: Compile emulator objects
+        run: |
+          set -o pipefail
+          make -C upstream/ps5/coreorbis -f Makefile.vk -j2 2>&1 | tee compile.log
+          find upstream/ps5/coreorbis/obj-vk -name '*.o' | wc -l
+          test -n "$(find upstream/ps5/coreorbis/obj-vk -name '*.o' -print -quit)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps5sx2-baseline-objects
+          path: upstream/ps5/coreorbis/obj-vk/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-compile-log
+          path: compile.log
+          if-no-files-found: ignore
