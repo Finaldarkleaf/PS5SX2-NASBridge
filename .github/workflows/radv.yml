@@ -28,8 +28,11 @@ jobs:
           git -C PS5_Mesa fetch --depth=1 origin 0b2d6d1a61d9bbf89cf8beb88a696144f67c61f8
           git -C PS5_Mesa checkout --detach FETCH_HEAD
           git -C PS5_Mesa rev-parse HEAD
-          git clone https://github.com/mihawk-99/PS5_PayloadSDK.git
-          git -C PS5_PayloadSDK checkout 95c08f27386fc698f6bbe21dde3030140a41d10b
+          git init PS5_PayloadSDK
+          git -C PS5_PayloadSDK remote add origin https://github.com/mihawk-99/PS5_PayloadSDK.git
+          git -C PS5_PayloadSDK fetch --depth=1 origin 95c08f27386fc698f6bbe21dde3030140a41d10b
+          git -C PS5_PayloadSDK checkout --detach FETCH_HEAD
+          test "$(git -C PS5_PayloadSDK rev-parse HEAD)" = 95c08f27386fc698f6bbe21dde3030140a41d10b
       - name: Restore RADV cache
         uses: actions/cache@v4
         with:
