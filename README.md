@@ -1,6 +1,17 @@
 # PS5SX2-NASBridge
 
-Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. Test 9 is ready for console testing. NFS and the new menu still need hardware validation.
+Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 12 and NFS regression checks still need console validation.
+
+## Test 12 — SMB diagnostics and interrupted reads
+
+[Download Test 12](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49070585835/artifacts/16658062632) · [Build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49070585835) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49070719573)
+
+Close the app and back up Test 11. Replace only `/data/homebrew/PPSA99203/eboot.bin` and keep the existing SMB INI. The extracted executable is 41,103,678 bytes with SHA-256 `41388f009e16139a9d8ca305e1e3658b62eebaebf18a89a59e71b52f19214993`.
+
+- In All games → Settings → Folders, highlight SMB share and press Triangle. The help text shows the result of testing the saved configuration in a separate session. Restart the app to apply edited settings.
+- In a game, hold L2 + Down for two seconds and use R1 to reach NASBridge. Cross refreshes the session status, reconnect attempts, resumed reads and failure counters. Mounted reflects the session state. Use the shelf test for a fresh connectivity check.
+- An interrupted SMB read gets one reconnection attempt using the existing login and protocol settings. The reader checks file ID, size and modification time before retrying at the original offset. A changed image or a prolonged outage can still stop playback.
+- Host tests restart Samba while two sparse test images are open, verify bytes above 4 GiB and reject an image with a changed timestamp. They cover guest and authenticated connections in both read modes.
 
 ## Test 11 — large libraries and shelf branding
 
