@@ -1,6 +1,18 @@
 # PS5SX2-NASBridge
 
-Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 and NFS regression checks still need console validation.
+Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
+
+## Test 17 — Grid and cover controls
+
+[Download Test 17](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49099266454/artifacts/16670167027) · [Build and grid tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49099266454) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49099266425)
+
+Close the app, back up Test 16, and replace only `/data/homebrew/PPSA99203/eboot.bin`. Keep your INI, library, index and saves. The extracted executable is 41,149,038 bytes with SHA-256 `b090462b2163e8f7839655b7603029164af468f872f649211748ec22a113e036`.
+
+Click the touchpad on the shelf to switch between carousel and grid. Click L3 in grid view to cycle 6×2, 9×3 and 12×4. Layout and size persist. Up and Down move by row in the grid. L1/R1 page through games or jump between search matches.
+
+Click R3 for game details. Cross refreshes the cover and Circle closes the panel. Put custom artwork in `/data/PCSX2/covers/` using the serial, for example `SLUS-21059.jpg` or `SLUS-21059.png`. The cover worker checks local artwork first and attempts missing downloads for visible or nearby games with serials when online downloads are enabled. Online lookup sends the game serial to the cover provider. The existing `nocoverdl` flag disables downloads.
+
+Host tests passed with 6,303 entries. Console checks remain for grid rendering, fast paging, persistent preferences, online artwork and custom refresh.
 
 ## Test 16 — Quick Settings and save previews
 
