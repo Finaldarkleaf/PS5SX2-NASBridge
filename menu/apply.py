@@ -30,16 +30,22 @@ b = b[:first] + """      const long long menu_ms = std::chrono::duration_cast<st
 """ + b[first:]
 assert 'orbis_open_settings_browser();' not in b
 assert 'FileMcd_EmuClose();' in b and 'cdvdSaveNVRAM();' in b
+(boot.parent/"include-orbis/NBMenu.h").write_text(Path("menu/model.h").read_text())
+b='#include "NBMenu.h"\n'+b
+assert b.count("int main()")==1
+b=b.replace("int main()",Path("menu/runtime.inc").read_text()+"\nint main()")
+marker="      if (st == VMState::Running)"
+assert b.count(marker)==1
+b=b.replace(marker,"      if (nb_paused && st==VMState::Paused) { NbLoop(); continue; }\n"+marker)
 boot.write_text(b)
-g = gs.read_text()
-marker = 'extern std::atomic<int> g_orbis_filter_cycle;'
-assert marker in g
-g = g.replace(marker,marker+'\nextern std::atomic<int> nb_filter_delta;')
-marker = 'const int cyc = g_orbis_filter_cycle.load(std::memory_order_relaxed);'
-assert g.count(marker)==1
-g = g.replace(marker,'if (const int delta=nb_filter_delta.exchange(0)) OrbisApplyMode(s_orbis_mode + delta, false);\n\t'+marker)
+stub=root/"tests/ctest/core/StubHost.cpp"
+raw=stub.read_text()
+marker="else if (req == 3)"
+assert raw.count(marker)==1
+stub.write_text("void NbPauseCpu();\n"+raw.replace(marker,"else if (req == 7) { ::NbPauseCpu(); }\n\t"+marker))
+g='#include "NBMenu.h"\n'+gs.read_text()
 marker = "static void OrbisDrawPanels()"
-assert g.count(marker) == 1 and g.count('OrbisDrawQrPanel();')==1
-g = g.replace(marker, Path("menu/panel.inc").read_text()+'\n'+marker)
-g = g.replace('OrbisDrawQrPanel();','OrbisDrawQrPanel();\n\tDrawNasBridgeSettings();')
-gs.write_text(g)
+assert g.count(marker)==1
+g=g.replace(marker,Path("menu/panel.inc").read_text()+"\n"+marker)
+at=g.index("EndPresentFrame();",g.index("void GSRenderer::PresentCurrentFrame()"))
+gs.write_text(g[:at]+"DrawNasBridgeSettings();\n\t\t\t"+g[at:])
