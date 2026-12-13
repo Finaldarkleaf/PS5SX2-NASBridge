@@ -221,7 +221,6 @@ struct Timer {
 };
 inline Timer timer;
 inline const char* suffixes[]={".bak",".bak2",".bak3"};
-inline std::string rotated;
 inline std::unordered_map<std::string,std::vector<std::string>> archive;
 inline std::vector<std::string> history;
 inline int position=0;
@@ -320,9 +319,12 @@ inline bool inspect(const std::string& image,const std::string& serial) {
     return hasAuto || hasManual || !previous.empty();
 }
 // Keep the primary intact until both the backup and the new state are complete.
-inline bool backup(const std::string& dest) {
+inline bool backup(const std::string& dest,std::string& rotated) {
     rotated.clear();
-    if(!verify(dest)) return true;
+    struct stat original{};
+    if(stat(dest.c_str(),&original)) return errno==ENOENT;
+    if(!verify(dest)) {report("Existing save unreadable; refusing replacement");return false;}
+    report("Selecting backup generation");
     std::string target;
     struct stat oldest{};
     for(auto ext:suffixes) {
@@ -335,6 +337,7 @@ inline bool backup(const std::string& dest) {
         }
     }
     const auto tmp=dest+".bak.tmp";
+    report("Copying previous save");
     FILE* src=std::fopen(dest.c_str(),"rb");
     if(!src) return false;
     FILE* dst=std::fopen(tmp.c_str(),"wb");
@@ -345,17 +348,24 @@ inline bool backup(const std::string& dest) {
         if(std::fwrite(buf.data(),1,n,dst)!=n) {ok=false;break;}
     if(std::ferror(src)) ok=false;
     std::fclose(src);
-    if(std::fclose(dst)==0 && ok && verify(tmp) && !std::rename(tmp.c_str(),target.c_str())) {rotated=target;return true;}
+    struct stat copy{};
+    if(std::fclose(dst)==0 && ok && valid(tmp,copy) && copy.st_size==original.st_size && verify(tmp) && !std::rename(tmp.c_str(),target.c_str())) {rotated=target;return true;}
     std::remove(tmp.c_str());return false;
 }
-template<class Write> bool replace(const std::string& dest,Write write) {
+template<class Write> bool replace(const std::string& dest,Write write,std::string* saved=nullptr) {
     if(!dest.ends_with(".nb-auto.p2s")) return false;
     const auto tmp=dest+".pending";
     std::remove(tmp.c_str());
     struct stat st{};
     if(write(tmp) && verify(tmp)) {
-        if(!backup(dest)) {report("Backup failed, primary preserved");std::remove(tmp.c_str());return false;}
-        if(!std::rename(tmp.c_str(),dest.c_str())) return true;
+        report("Pending state verified");
+        std::string rotated;
+        if(!backup(dest,rotated)) {report("Backup failed, primary preserved");std::remove(tmp.c_str());return false;}
+        report("Committing new primary");
+        if(!std::rename(tmp.c_str(),dest.c_str())) {
+            if(saved) *saved=std::move(rotated);
+            return true;
+        }
         report("Rename failed errno "+std::to_string(errno));
     }
     std::remove(tmp.c_str());
