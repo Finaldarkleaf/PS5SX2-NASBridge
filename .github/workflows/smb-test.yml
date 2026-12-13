@@ -19,8 +19,11 @@ jobs:
           persist-credentials: false
       - name: Compile host file layer
         run: |
-          sudo apt-get update
-          sudo apt-get install -y samba clang-18
+          mkdir -p "$RUNNER_TEMP/apt-sources"
+          cp /etc/apt/sources.list.d/ubuntu.sources "$RUNNER_TEMP/apt-sources/"
+          apt_options=(-o Dir::Etc::sourceparts="$RUNNER_TEMP/apt-sources" -o Acquire::Retries=3)
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install -y samba clang-18
           git clone https://github.com/sahlberg/libsmb2.git client
           git -C client checkout 3284118c1d94a09cbb87b2457e88dfca27c4fde5
           python3 smb/prepare-client.py client
