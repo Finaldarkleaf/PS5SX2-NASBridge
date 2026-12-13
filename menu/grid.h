@@ -16,6 +16,7 @@ struct Page {
         out.push_back(ids[pos]);
         for(int j=first;j<std::min(int(ids.size()),first+count);++j)
             if(j!=pos) out.push_back(ids[j]);
+        for(int j=first+count;j<std::min(int(ids.size()),first+count+8);++j) out.push_back(ids[j]);
         return out;
     }
 };

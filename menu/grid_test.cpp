@@ -11,8 +11,8 @@ int main(){
         for(int pos=0;pos<6303;++pos){
             gridui::Page page(d,pos);
             auto v=page.visible(ids,pos);
-            assert(v.front()==ids[pos] && v.size()<=48);
-            assert(v.size()==std::min(page.count,6303-page.first));
+            assert(v.front()==ids[pos] && v.size()<=56);
+            assert(v.size()==std::min(page.count+8,6303-page.first));
             assert(page.move(pos,1,6303)==std::min(6302,pos+page.cols));
             assert(page.move(pos,-1,6303)==std::max(0,pos-page.cols));
         }

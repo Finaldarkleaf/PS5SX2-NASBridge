@@ -1,0 +1,40 @@
+if(hub::home().open) {
+        auto& h=hub::home();
+        auto& db=nblib::library();
+        Fonts::AddRoundedRect(ui,0,0,W,H,0,Rgba(0,0,0,0.83f));
+        Fonts::AddRoundedRect(ui,490*k,230*k,2860*k,1700*k,58*k,Rgba(0.065f,0.07f,0.13f));
+        auto label=[&](float x,float y,float px,float width,const std::string& s,uint32_t color){
+            m_fonts->AddText(ui,Fit(*m_fonts,s,px*k,width*k).c_str(),x*k,y*k,px*k,color,0.3f);
+        };
+        label(610,365,60,2200,"Library",white);
+        label(610,470,39,2550,std::to_string(h.count)+" games       "+SizeText(h.bytes)+"       "+nblib::duration(h.seconds)+" played",dim);
+        if(n) sprite(m_selected,610*k,615*k,670*k,952*k);
+        std::string version="No game",member=h.current();
+        if(n) {
+            auto& item=m_games[m_selected];
+            auto& v=h.versions[hub::fold(item.title)];
+            version=std::to_string(v.size())+"    "+item.region+"    "+item.serial;
+            if(h.data.count(h.key(member,db.id(item.path)))) member="Remove from   "+member;
+            else if(!member.empty()) member="Add to   "+member;
+            label(610,1660,40,680,item.title,white);
+        }
+        auto row=[&](int i,const std::string& title,const std::string& value){
+            float y=635+i*122;
+            bool active=h.row==i;
+            if(active) Fonts::AddRoundedRect(ui,1370*k,(y-52)*k,1870*k,104*k,22*k,white);
+            auto ink=Rgba(0.06f,0.06f,0.12f);
+            label(1410,y,42,740,title,active?ink:white);
+            label(2180,y,38,1000,value,active?ink:dim);
+        };
+        row(0,"Continue playing",n?"Newest slot or normal boot":"Select a game first");
+        row(1,"Recently played","Newest first");
+        row(2,"Sort by",hub::sorts[h.sort]);
+        row(3,"Group matching titles",h.grouped?"On":"Off");
+        row(4,"Versions",version);
+        row(5,"New collection",n?"Include selected game":"Empty");
+        row(6,"Membership",member);
+        row(7,"Open collection",h.current());
+        row(8,"All games","Clear filters");
+        label(610,1810,38,2570,h.note.empty()?"Up / Down   Navigate      Left / Right   Change      Cross   Select      Circle   Close":h.note,accent);
+    }
+    if(gridui::info && n)
