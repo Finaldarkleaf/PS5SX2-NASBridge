@@ -52,7 +52,7 @@ int main() {
     for(int i=0;i<89;i++) assert(gate.tick(false,true)==G::Wait);
     assert(gate.tick(false,false)==G::Wait);
     for(int i=0;i<89;i++) assert(gate.tick(false,true)==G::Wait);
-    assert(gate.tick(false,true)==G::Pause);
+    assert(gate.tick(false,true)==G::Restore);
     assert(gate.tick(false,true)==G::Wait && !gate.armed);
     gate={true};assert(gate.tick(true,true)==G::Cancel && !gate.armed);
     gate={true};for(int i=0;i<1799;i++) assert(gate.tick(false,false)==G::Wait);

@@ -106,6 +106,8 @@ edit('nblib::session().start(s_game_path);','''nbstate::launched=s_game_path;
   if(!hub::resume.empty() && hub::resume==s_game_path) {
     hub::resume.clear();
     nbstate::gate.armed=true;
+    nbstate::tracing=true;
+    nbstate::trace("Test 23: queued",true);
     sys_notify("Resume queued. Waiting for game startup.");
   }
   nblib::session().start(s_game_path);''')

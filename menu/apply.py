@@ -36,7 +36,7 @@ assert b.count("int main()")==1
 b=b.replace("int main()",Path("menu/runtime.inc").read_text()+"\nint main()")
 marker="      if (st == VMState::Running)"
 assert b.count(marker)==1
-b=b.replace(marker,"      if (nbstate::restoring && st==VMState::Paused) { NbRestorePaused(); continue; }\n      if (nb_paused && st==VMState::Paused) { NbLoop(); continue; }\n"+marker)
+b=b.replace(marker,"      if (nb_paused && st==VMState::Paused) { NbLoop(); continue; }\n"+marker)
 b=b.replace("  s32 overlay = -1;",'''  auto nbPref=[&](const char* key,int def,int max) {
     s32 value=def;
     return si.GetIntValue("PS5SX2",key,&value) && value>=0 && value<=max?int(value):def;
@@ -86,3 +86,21 @@ marker='s_fps = static_cast<unsigned>(static_cast<double>(s_count) / dt + 0.5);'
 source=gs.read_text()
 assert source.count(marker)==1
 gs.write_text(source.replace(marker,marker+'\n\t\tnb::fps.store(s_fps,std::memory_order_relaxed);'))
+
+# Bounded checkpoints only during a shelf restore, no per-frame disk writes.
+ss=root/"pcsx2/SaveState.cpp"
+code='extern "C" void NbStateStep(const char*);\n'+ss.read_text()
+def before(line,step):
+    global code
+    assert code.count(line)==1,line
+    code=code.replace(line,'NbStateStep("'+step+'");\n\t'+line)
+before("PreLoadPrep();","File validated, synchronizing")
+before("const std::vector<u8> buffer(internal->data, internal->data + internal->size);","Loading internal state")
+before("PostLoadPrep();","Restoring timers and mappings")
+before("zip_file_t* zf = orbis_zip_mem_fopen(found[i]->data, found[i]->size);","Restoring component")
+code=code.replace('NbStateStep("Restoring component");','NbStateStep(SavestateEntries[i]->GetFilename());')
+for token in ["rcntFreeze","gsFreeze","vuMicroFreeze","vuJITFreeze","gifFreeze","mtvuFreeze","cdrFreeze","cdvdFreeze"]:
+    line=("bool okay = " if token=="rcntFreeze" else "okay = okay && ")+token+"();"
+    assert code.count(line)==1,line
+    code=code.replace(line,'if (!IsSaving()) NbStateStep("'+token+'");\n\t'+line)
+ss.write_text(code)

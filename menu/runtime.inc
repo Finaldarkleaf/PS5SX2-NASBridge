@@ -35,56 +35,53 @@ static nb::Image NbCover(const fe::GameInfo& game,fe::Fonts& font) {
 
 extern "C" unsigned nb_smb_counter(int);
 extern "C" uint64_t nb_smb_data_count(int);
-static std::string resumeSerial;
-static unsigned resumeCRC;
+extern "C" void NbStateStep(const char* step) {nbstate::trace(step);}
 void NbResumeTick(bool userAction) {
     auto& gate=nbstate::gate;
-    if(!gate.armed) return;
+    if(!gate.armed) {
+        if(nbstate::checkFrames) {
+            if(nbstate::checkFrames==120) nbstate::trace("CPU polling resumed");
+            if(!--nbstate::checkFrames) {
+                nbstate::trace("120 post-load polls reached");nbstate::tracing=false;
+            }
+        }
+        return;
+    }
     using Gate=nbstate::ResumeGate;
     const bool running=VMManager::GetState()==VMState::Running;
     const auto result=gate.tick(userAction || nb::active,
         running && VMManager::Internal::HasBootedELF() && VMManager::GetDiscCRC()!=0);
     if(result==Gate::Wait) return;
-    if(result!=Gate::Pause) {
+    if(result!=Gate::Restore) {
+        nbstate::trace(result==Gate::Timeout?"Timed out":"Cancelled");
+        nbstate::tracing=false;
         sys_notify(result==Gate::Timeout?"Resume timed out. Starting normally.":"Resume cancelled by input.");
         return;
     }
-    resumeSerial=VMManager::GetDiscSerial();
-    resumeCRC=VMManager::GetDiscCRC();
-    VMManager::SetPaused(true);
-    nbstate::restoring=VMManager::GetState()==VMState::Paused;
-}
-static void NbRestorePaused() {
-    nbstate::restoring=false;
+    nbstate::trace("Game started. Selecting state");
     nbstate::protect=true;
     const auto serial=VMManager::GetDiscSerial();
     const auto crc=VMManager::GetDiscCRC();
-    if(serial!=resumeSerial || crc!=resumeCRC) {
-        sys_notify("Disc changed. Resume cancelled.");
-        VMManager::SetPaused(false);
-        return;
-    }
     int slot=serial.empty() || !crc?0:hub::latest([&](int i){
         return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);
     });
     auto path=[&](int i){return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);};
     const auto automatic=nbstate::automatic(path(1));
-    sys_notify("Loading saved state...");
-    if(!serial.empty() && crc && nbstate::newer(automatic,slot?path(slot):std::string())) {
-        Error load_error;
-        if(VMManager::LoadState(automatic.c_str(),&load_error)) sys_notify("Resumed automatic save");
-        else {
-            printf("[resume] auto failed: %s\n",load_error.GetDescription().c_str());
-            sys_notify("Automatic save failed to load. Check manual slots.");
-        }
-    } else if(!slot) sys_notify("No matching save state. Starting normally.");
-    else {
-        Error load_error;
-        if(!VMManager::LoadStateFromSlot(slot,false,&load_error))
-            sys_notify("Could not load save state. Check Quick Settings.");
-        else sys_notify(("Continuing from slot "+std::to_string(slot)).c_str());
+    const bool useAuto=!serial.empty() && crc && nbstate::newer(automatic,slot?path(slot):std::string());
+    if(!useAuto && !slot) {
+        nbstate::trace("No matching state");nbstate::tracing=false;
+        sys_notify("No matching save state. Starting normally.");return;
     }
-    if (VMManager::GetState()==VMState::Paused) { VMManager::SetPaused(false); }
+    nbstate::trace(useAuto?"Loading automatic state":("Loading manual slot "+std::to_string(slot)).c_str());
+    Error err;
+    bool loaded=useAuto?VMManager::LoadState(automatic.c_str(),&err):VMManager::LoadStateFromSlot(slot,false,&err);
+    if(!loaded) {
+        nbstate::trace("Load failed");nbstate::trace(err.GetDescription().c_str());nbstate::tracing=false;
+        sys_notify("Resume failed. Check nasbridge-resume.log");return;
+    }
+    nbstate::trace("Load returned successfully");
+    nbstate::checkFrames=120;
+    sys_notify(useAuto?"Resumed automatic save":"Resumed manual save");
 }
 static bool nb_paused;
 void NbPauseCpu()

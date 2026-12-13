@@ -6,9 +6,9 @@
 #include <dirent.h>
 namespace nbstate {
 inline bool prompt=false;
-// Only accessed by the main (EE) thread. Never restore from inside an event callback.
+// Only accessed by the main (EE) thread. Restore at the same point as the slot hotkey.
 struct ResumeGate {
-    enum Action { Wait,Pause,Cancel,Timeout };
+    enum Action { Wait,Restore,Cancel,Timeout };
     bool armed=false;
     unsigned ticks=0,ready=0;
     Action tick(bool userAction,bool booted) {
@@ -17,11 +17,19 @@ struct ResumeGate {
         if(++ticks>=1800) {armed=false;return Timeout;}
         ready=booted?ready+1:0;
         if(ready<90) return Wait;
-        armed=false;return Pause;
+        armed=false;return Restore;
     }
 };
 inline ResumeGate gate;
-inline bool restoring=false;
+inline unsigned checkFrames=0;
+inline bool tracing=false;
+inline void trace(const char* step,bool start=false) {
+    if(!tracing && !start) return;
+    if(FILE* f=std::fopen("/data/PCSX2/nasbridge-resume.log",start?"wb":"ab")) {
+        std::fprintf(f,"%s\n",step);
+        std::fclose(f);
+    }
+}
 inline bool protect=false;
 inline std::string directory;
 inline std::string launched;
