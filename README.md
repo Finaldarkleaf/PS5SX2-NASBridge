@@ -2,9 +2,21 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 31 — SMB profiles and diagnostics
+
+[Download Test 31](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49148748828/artifacts/16691460068). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. PS5 testing pending.
+
+Under All games → Settings → Folders → SMB share, Left/Right browses four profiles. Cross edits a guest address. Triangle tests the displayed profile in an independent read-only session. R3 selects it for the next restart. One profile mounts at a time. Test a second profile without pressing R3 to keep the first selected.
+
+Profile 1 uses `/data/ps5sx2-smb.ini`. Profiles 2–4 append `.2`, `.3` or `.4` to that filename. The selection is stored in `/data/ps5sx2-smb.ini.active`. Configure authenticated profiles via INI only.
+
+The test samples 2 MiB from a top-level ISO or CHD and reports first-read time and throughput. Server caches can influence results. Subfolder-only shares can report connection status without speed. Quick Settings → NASBridge shows read and cache statistics. Fast transport failures during gameplay can trigger one additional reconnect attempt. Prolonged outages can still interrupt the game.
+
+Dashboard storage totals use decimal TB above 1 TB.
+
 ## Test 30 — Library dashboard and search
 
-[Download the signed Test 30 build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49145446209/artifacts/16688798542). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. Console testing pending. Other firmware versions are unverified.
+[Download the signed Test 30 build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49145446209/artifacts/16688798542). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. Dashboard and Discover screens confirmed on PS5. Other firmware versions are unverified.
 
 - R3 → Square opens Library. L1 opens Dashboard with library totals, favourites, played and unplayed counts and up to five most-played entries. Cross opens Most played. Counts include separate versions and exclude hidden entries unless shown.
 - From Library use R1 → Discover → Region for this title. A specific region enables grouping and takes priority over the global preference when available.
