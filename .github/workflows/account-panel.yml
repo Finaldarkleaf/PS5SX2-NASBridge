@@ -1,0 +1,24 @@
+name: RetroAchievements controller sign-in
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/account-panel.yml'
+      - 'menu/home.py'
+      - 'menu/shelf.py'
+permissions:
+  contents: read
+jobs:
+  panel:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Swordpdf/PS5SX2
+          ref: fbc5c7ab35fff570484fb0fa3ae3b2610742da27
+          sparse-checkout: ps5/frontend
+          persist-credentials: false
+      - name: Simulate controller keyboard, login, busy state and sign-out
+        run: |
+          clang++ -std=c++20 -fsanitize=undefined ps5/frontend/host/achievement_panel_test.cpp -o /tmp/account-panel
+          /tmp/account-panel
