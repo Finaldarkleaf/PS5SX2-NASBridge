@@ -1,6 +1,16 @@
 # PS5SX2-NASBridge
 
-Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 12 and NFS regression checks still need console validation.
+Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 and NFS regression checks still need console validation.
+
+## Test 14 — SMB seek cache
+
+[Download Test 14](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49093655364/artifacts/16667731268) · [Build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49093655364) · [Samba comparison](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49093655345)
+
+Close the app, back up Test 13 and replace only `/data/homebrew/PPSA99203/eboot.bin`. Keep the INI and game index. The extracted file is 41,120,814 bytes with SHA-256 `a28af4d933434d8c0eb9dba41916d757f9cac8af206a4ccfac0796cbbe4eeed1`.
+
+SMB keeps up to three recent regions per open file (384 KiB extra) alongside the existing sequential window. Reconnecting invalidates cached regions. Hold L2 + Down for two seconds, select NASBridge and press Cross to refresh. SMB reads from cache counts the percentage of nonempty SMB reads served entirely from memory across the session. Directory cache hits count metadata lookups separately.
+
+In the loopback Samba comparison, 64 reads cycling between four offsets in synthetic ISO and CHD files took 64 server read calls with Test 13 and 4 with Test 14. A 2 MiB sequential read trace took 3 calls in both versions. These tests measure file access, not PS5 loading times or CHD decoding.
 
 ## Test 13 — persistent game index
 
