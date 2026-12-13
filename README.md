@@ -1,6 +1,17 @@
 # PS5SX2-NASBridge
 
-Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 and NFS regression checks still need console validation.
+Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 and NFS regression checks still need console validation.
+
+## Test 15 — library collections and playtime
+
+[Download Test 15](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49095811171/artifacts/16669000495) · [Build and 6,303-game test](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49095811171) · [Samba checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49095811166)
+
+Close the app, back up Test 14 and replace only `/data/homebrew/PPSA99203/eboot.bin`. Keep the INI and game index. The extracted executable is 41,138,974 bytes with SHA-256 `18eccb382fc51fdd92a84b63d754f89063afbfc5d945a6b43378845d6f50d162`.
+
+- L2/R2 cycle All games, Favourites, Recently played, Most played, Unplayed, ISO and CHD. The active collection is remembered. Circle clears search, then returns to All games.
+- Options toggles a favourite on the shelf. Cross launches. D-pad Up/Down jumps between available initials, with non-Latin and numeric initials grouped under #. Triangle searches the current collection.
+- History starts with Test 15. Time counts while the emulator runs, including game menus. Quick Settings pauses the timer. Checkpoints occur every 30 seconds and when pausing or returning to the shelf. An abrupt exit can lose the latest interval.
+- Back up `/data/PCSX2/nasbridge-library.dat` to retain history, favourites and collection choice. Records use image paths and distinguish SMB locations. Moving or renaming an image can start a new record.
 
 ## Test 14 — SMB seek cache
 
