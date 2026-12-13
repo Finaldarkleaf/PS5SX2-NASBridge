@@ -61,7 +61,7 @@ edit('if(gridui::info && n)',Path("menu/home_draw.inc").read_text().strip())
 edit('int target=prefs.grid?', 'int target=(hub::home().sort!=0 || prefs.view==nblib::Recent || prefs.view==nblib::Most) && !prefs.grid ? std::clamp(m_selected+(in.down?10:-10),0,int(m_games.size())-1):prefs.grid?')
 edit('"Touchpad  Grid      Up / Down  A-Z      R3  Info"', '"Touchpad  Grid      R3  Info / Library"')
 edit('m_games = std::move(games);','hub::resume.clear();nbstate::manual=nbstate::recovering=false;nbstate::refresh();\n\tm_games = std::move(games);')
-edit('nblib::duration(stat.seconds):"Unplayed"', 'nblib::duration(stat.seconds)+(stat.played>0?"     Last played   "+nbstate::localStamp(stat.played):std::string()):"Unplayed"')
+edit('line(1030,42,stat.order?"Playtime    "+nblib::duration(stat.seconds):"Unplayed"', 'line(1030,42,stat.order?"Playtime    "+nblib::duration(stat.seconds)+(stat.played>0?"     Last played   "+nbstate::localStamp(stat.played):std::string()):"Unplayed"')
 edit('line(1180,34,"CUSTOM ARTWORK",accent);','''auto& browser=hub::home();
         auto& meta=browser.details(item.serial);
         std::string spoken;
