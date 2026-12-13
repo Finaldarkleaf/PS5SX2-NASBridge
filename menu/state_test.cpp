@@ -24,8 +24,8 @@ int main() {
     assert(nbstate::exists(root,"SLUS-21059"));
     assert(!nbstate::exists(root,"SLUS-2105"));
     assert(!nbstate::replace(manual,write));
-    assert(nbstate::replace(automatic,state));nbstate::refresh();
     nbstate::directory=root;
+    assert(nbstate::replace(automatic,state));nbstate::refresh();
     assert(nbstate::available("game","SLUS-21059"));
     nbstate::directory=root+"/savestates";
     mkdir(nbstate::directory.c_str(),0700);
