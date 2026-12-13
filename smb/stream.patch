@@ -1,14 +1,15 @@
 --- a/ps5/coreorbis/orbis-shims/OrbisNfs.cpp
 +++ b/ps5/coreorbis/orbis-shims/OrbisNfs.cpp
-@@ -31,2 +31,7 @@
+@@ -31,2 +31,8 @@
  #include <unordered_map>
++#include "NBProfiles.h"
 +#include <smb2/smb2.h>
 +#include <smb2/libsmb2.h>
 +#ifndef SMB_CONFIG
 +#define SMB_CONFIG "/data/ps5sx2-smb.ini"
 +#endif
  #include <vector>
-@@ -141,2 +146,151 @@
+@@ -141,2 +147,152 @@
  // ---- shares ----
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Included inside OrbisNfs. All client operations run under Share::mutex.
@@ -29,7 +30,7 @@
 +    void trace(const char* msg) {
 +#ifdef __PROSPERO__
 +        if (FILE* log = std::fopen("/data/ps5sx2-smb-status.txt","wb")) {
-+            std::fprintf(log,"nasbridge-smb-30\nSMB: %s\n",msg);
++            std::fprintf(log,"nasbridge-smb-31\nSMB: %s\n",msg);
 +            std::fclose(log);
 +        }
 +#endif
@@ -39,8 +40,8 @@
 +        if (ctx) smb2_destroy_context(ctx);
 +        ctx = nullptr;
 +    }
-+    bool load() {
-+        FILE* file = std::fopen(SMB_CONFIG, "rb");
++    bool load(int id=nbprofiles::active(SMB_CONFIG)) {
++        FILE* file = std::fopen(nbprofiles::path(SMB_CONFIG,id).c_str(), "rb");
 +        if (!file) return false;
 +        char line[1024];
 +        bool valid = true;
@@ -81,6 +82,7 @@
 +        if (version=="auto") {
 +            version="2";
 +            if (attempt(ms,state,false)) return true;
++            if(lastError==-ECONNREFUSED || lastError==-ENETUNREACH || lastError==-EHOSTUNREACH) return false;
 +            version="auto";
 +        }
 +        if (attempt(ms,state,false)) return true;
@@ -160,11 +162,11 @@
 +};
 +
  struct Share
-@@ -147,2 +301,3 @@
+@@ -147,2 +303,3 @@
  	std::mutex mutex; // the context: one call at a time; also guards everything below
 +	std::shared_ptr<SmbClient> smb;
  	nfs_context* nfs = nullptr;
-@@ -318,2 +473,32 @@
+@@ -318,2 +475,32 @@
  		return false;
 +	if (s.smb)
 +	{
@@ -197,35 +199,73 @@
 +		return s.mounted;
 +	}
  	std::vector<std::string> comps;
-@@ -390,2 +575,27 @@
+@@ -390,2 +577,65 @@
  // ---- what listings said: a folder's names and their attributes, for stat() without asking the server again ----
 +static std::atomic<unsigned> smbAttempts{},smbRecovered{},smbFailures{};
 +extern "C" unsigned nb_smb_counter(int i) {
 +    return i==0?smbAttempts.load():i==1?smbRecovered.load():smbFailures.load();
 +}
 +// An independent session tests the saved INI without changing active handles.
-+extern "C" const char* nb_smb_probe(bool start) {
-+    struct Probe {
-+        std::atomic<bool> busy{false};
-+        std::string result;
-+    };
-+    static auto job=std::make_shared<Probe>();
++extern "C" bool nb_select_profile(int id) {
++    SmbClient check;
++    return id>=1 && id<=4 && check.load(id) && nbprofiles::select(SMB_CONFIG,id);
++}
++static std::string measureRead(SmbClient& c) {
++    std::string name;
++    for(const auto& item:c.root) {
++        auto n=item.first;
++        if(n.size()<5 || item.second.smb2_type!=SMB2_TYPE_FILE || item.second.smb2_size<2097152 ||
++           n.find('/')!=std::string::npos || n.find(char(92))!=std::string::npos) continue;
++        auto ext=n.substr(n.size()-4);
++        for(char& ch:ext) if(ch>='A' && ch<='Z') ch+=32;
++        if(ext==".iso" || ext==".chd") {name=n;break;}
++    }
++    if(name.empty()) return "No 2 MiB ISO/CHD in top folder";
++    auto path=c.folder.empty()?name:c.folder.substr(1)+"/"+name;
++    auto* handle=smb2_open(c.ctx,path.c_str(),O_RDONLY);
++    if(!handle) return "Image open failed";
++    std::vector<uint8_t> buf(131072);
++    size_t total=0;
++    double start=Now(),first=0;
++    while(total<2097152 && Now()-start<6.0) {
++        size_t chunk=std::min<size_t>(smb2_get_max_read_size(c.ctx),total?buf.size():4096);
++        if(!chunk) break;
++        int rc=smb2_pread(c.ctx,handle,buf.data(),std::min<size_t>(chunk,2097152-total),total);
++        if(rc<=0) break;
++        if(!total) first=Now()-start;
++        total+=rc;
++    }
++    double elapsed=Now()-start;
++    smb2_close(c.ctx,handle);
++    if(total!=2097152 || elapsed<=0) return "Read incomplete or timed out";
++    char out[100]={};
++    std::snprintf(out,sizeof(out),"%.1f MiB/s, first read %.1f ms",2.0/elapsed,first*1000);
++    return out;
++}
++extern "C" const char* nb_profile_probe(int id,bool start) {
++    struct Probe {std::atomic<bool> busy{false};std::string result;};
++    static std::shared_ptr<Probe> jobs[4];
++    if(id<1 || id>4) return "Invalid profile";
++    auto& job=jobs[id-1];
++    if(!job) job=std::make_shared<Probe>();
 +    if(start && !job->busy.exchange(true)) {
-+        std::thread([p=job] {
++        std::thread([p=job,id] {
 +            Share test;
 +            test.smb=std::make_shared<SmbClient>();
-+            if(!test.smb->load()) p->result="Missing or invalid SMB configuration";
-+            else {
-+                MountLocked(test,4000);
-+                p->result=test.state;
-+            }
++            if(!test.smb->load(id)) p->result="Missing or invalid SMB configuration";
++            else if(MountLocked(test,4000)) {
++                p->result=measureRead(*test.smb)+" | "+test.state;
++            } else p->result="Unavailable: "+test.state;
 +            p->busy=false;
 +        }).detach();
 +    }
 +    return job->busy.load()?"Testing SMB connection...":job->result.c_str();
 +}
++extern "C" const char* nb_smb_probe(bool start) {
++    return nb_profile_probe(nbprofiles::active(SMB_CONFIG),start);
++}
  struct Attr
-@@ -443,2 +653,13 @@
+@@ -443,2 +693,13 @@
  
 +Attr FromSmb(const smb2_stat_64& st)
 +{
@@ -239,7 +279,7 @@
 +}
 +
  Attr FromNfs(const nfs_stat_64& st)
-@@ -519,2 +740,10 @@
+@@ -519,2 +780,10 @@
  	g_rpcs++;
 +	if (s.smb)
 +	{
@@ -250,14 +290,14 @@
 +		return 0;
 +	}
  	const int rc = follow ? nfs_stat64(s.nfs, inner.c_str(), &ns) : nfs_lstat64(s.nfs, inner.c_str(), &ns);
-@@ -562,2 +791,6 @@
+@@ -562,2 +831,6 @@
  	std::shared_ptr<Share> share;
 +    std::shared_ptr<SmbClient> owner;
 +    std::string inner;
 +    bool changed=false;
 +	smb2fh* remote = nullptr;
  	nfsfh* fh = nullptr;
-@@ -614,2 +847,78 @@
+@@ -614,2 +887,86 @@
  // `n` bytes at `off` from the server, straight into `dst` (fewer at the end of the file; -1 when nothing came).
 +// The share mutex serializes handle replacement and reads. Other open files
 +// retain their original context until they can reopen on the new session.
@@ -302,9 +342,17 @@
 +        next->resume=true;
 +        next->trace("Read interrupted. Reconnecting");
 +        std::string why;
-+        if(!next->attempt(4000,why,f.owner->anonymousSession)) {
++        const double began=Now();
++        bool connected=next->attempt(4000,why,f.owner->anonymousSession);
++        if(!connected && Now()-began<1.0 && (next->lastError==-ECONNREFUSED ||
++           next->lastError==-ECONNRESET || next->lastError==-ENETUNREACH || next->lastError==-EHOSTUNREACH)) {
++            std::this_thread::sleep_for(std::chrono::milliseconds(350));
++            ++smbAttempts;
++            connected=next->attempt(2000,why,f.owner->anonymousSession);
++        }
++        if(!connected) {
 +            s.smb->cooldown=Now()+5;
-+            return fail("Reconnect failed "+why);
++            return fail("Offline, retry on next read after 5s: "+why);
 +        }
 +        s.smb=next;
 +    }
@@ -336,18 +384,18 @@
 +    return rc;
 +}
  ssize_t Fetch(NfsFile& f, uint8_t* dst, size_t n, uint64_t off)
-@@ -623,3 +932,4 @@
+@@ -623,3 +980,4 @@
  		// nfs_pread answers at most the server's read size (often 64 KB to 1 MB) a call.
 -		const int r = nfs_pread(s.nfs, f.fh, dst + got, n - got, off + got);
 +		const int r = s.smb ? SmbRead(f, dst + got, n - got, off + got)
 +			: nfs_pread(s.nfs, f.fh, dst + got, n - got, off + got);
  		g_rpcs++;
-@@ -629,3 +939,3 @@
+@@ -629,3 +987,3 @@
  				Log("reading %s at %llu: %s", f.path.c_str(), static_cast<unsigned long long>(off + got),
 -					nfs_get_error(s.nfs) ? nfs_get_error(s.nfs) : "?");
 +					s.smb ? "SMB read failed" : (nfs_get_error(s.nfs) ? nfs_get_error(s.nfs) : "?"));
  			f.error = true;
-@@ -722,2 +1032,21 @@
+@@ -722,2 +1080,21 @@
  		const std::string inner = Inner(s, w.rest);
 +		if (s.smb)
 +		{
@@ -369,22 +417,22 @@
 +		else
 +		{
  		nfsfh* fh = nullptr;
-@@ -740,2 +1069,3 @@
+@@ -740,2 +1117,3 @@
  		f->attr = FromNfs(st);
 +		}
  	}
-@@ -757,3 +1087,4 @@
+@@ -757,3 +1135,4 @@
  		std::lock_guard<std::mutex> lock(f->share->mutex);
 -		nfs_close(f->share->nfs, f->fh);
 +		if (f->remote) smb2_close(f->owner->ctx, f->remote);
 +		else nfs_close(f->share->nfs, f->fh);
  		Log("too many files open on shares (%d): %s not opened", kSlots, f->path.c_str());
-@@ -788,2 +1119,4 @@
+@@ -788,2 +1167,4 @@
  		std::lock_guard<std::mutex> lock(f->share->mutex);
 +		if (f->remote) smb2_close(f->owner->ctx, f->remote);
 +		f->remote = nullptr;
  		if (f->fh)
-@@ -955,2 +1288,12 @@
+@@ -955,2 +1336,12 @@
  	std::vector<std::string> points;
 +	auto client = std::make_unique<SmbClient>();
 +	if (client->load())
@@ -397,7 +445,7 @@
 +		shares.push_back(std::move(s));
 +	}
  	size_t at = 0;
-@@ -1060,2 +1403,30 @@
+@@ -1060,2 +1451,30 @@
  		const std::string inner = Inner(s, w.rest);
 +		if (s.smb)
 +		{
@@ -428,7 +476,7 @@
 +		else
 +		{
  		nfsdir* nd = nullptr;
-@@ -1085,2 +1456,3 @@
+@@ -1085,2 +1504,3 @@
  		nfs_closedir(s.nfs, nd);
 +		}
  	}

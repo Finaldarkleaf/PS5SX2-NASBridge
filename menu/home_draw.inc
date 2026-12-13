@@ -8,7 +8,9 @@ if(hub::home().open) {
         };
         label(610,365,60,2200,h.page==2?"Dashboard":h.page?"Discover":"Library",white);
         label(2420,365,38,830,h.page==2?"L1  Discover    R1  Library":h.page?"L1  Library    R1  Dashboard":"L1  Dashboard    R1  Discover",accent);
-        label(610,470,39,2550,std::to_string(h.count)+" games       "+SizeText(h.bytes)+"       "+nblib::duration(h.seconds)+" played",dim);
+        char total[64]={};
+        std::snprintf(total,sizeof(total),"%.2f TB",double(h.bytes)/1e12);
+        label(610,470,39,2550,std::to_string(h.count)+" games       "+(h.bytes>=1000000000000ULL?std::string(total):SizeText(h.bytes))+"       "+nblib::duration(h.seconds)+" played",dim);
         if(n) sprite(m_selected,610*k,615*k,670*k,952*k);
         std::string version="No game",member=h.current();
         if(n) {

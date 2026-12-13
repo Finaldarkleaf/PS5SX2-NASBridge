@@ -10,6 +10,11 @@ int main() {
     assert(!bridge::matches(g,"crash"));
     std::string file="/tmp/shelf-test.ini";
     std::remove(file.c_str());
+    assert(nbprofiles::path(file,1)==file && nbprofiles::path(file,4)==file+".4");
+    assert(!nbprofiles::select(file,5) && nbprofiles::select(file,3));
+    assert(nbprofiles::active(file)==3);
+    std::remove((file+".active").c_str());
+    assert(nbprofiles::active(file)==1);
     auto c=bridge::Config::read(file);
     assert(!c.save(file,"smb://host"));
     assert(!c.save(file,"smb://host/share/../a"));

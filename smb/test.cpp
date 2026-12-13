@@ -6,6 +6,7 @@ extern "C" uint64_t nb_smb_data_count(int);
 #include <cstdlib>
 #include <csignal>
 extern "C" unsigned nb_smb_counter(int);
+extern "C" bool nb_select_profile(int);
 extern "C" const char* nb_smb_probe(bool);
 #include <cstdio>
 #include <cstring>
@@ -89,8 +90,14 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (!strcmp(argv[1],"recover")) {
+        assert(!nb_select_profile(4));
+        assert(system("cp test.ini test.ini.2")==0);
+        assert(nb_select_profile(2));
         std::string status=nb_smb_probe(true);
         for(int i=0;i<120 && status.starts_with("Testing");i++) { usleep(100000);status=nb_smb_probe(false); }
+        fprintf(stderr,"SMB read test: %s\n",status.c_str());
+        assert(status.find("MiB/s")!=std::string::npos && status.find("first read")!=std::string::npos);
+        assert(nb_select_profile(1));
         assert(status.find("1811 SMB entries")!=std::string::npos);
         auto* iso=fopen("/nfs/@smb/Disc 1.iso","rb");
         auto* chd=fopen("/nfs/@smb/Disc 2.chd","rb");

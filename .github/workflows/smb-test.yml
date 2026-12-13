@@ -31,6 +31,7 @@ jobs:
           git -C upstream fetch --depth=1 https://github.com/Swordpdf/PS5SX2.git fbc5c7ab35fff570484fb0fa3ae3b2610742da27
           git -C upstream checkout FETCH_HEAD
           git -C upstream apply ../smb/stream.patch
+          cp menu/NBProfiles.h upstream/ps5/coreorbis/orbis-shims/
           here=$PWD/upstream/ps5/coreorbis/tests/nfs
           coreorbis=$PWD/upstream/ps5/coreorbis
           pcsx2=$PWD/upstream

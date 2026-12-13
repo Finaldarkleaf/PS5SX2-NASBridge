@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "NBProfiles.h"
 #include <string>
 #include <cstdio>
 #include <cerrno>
@@ -74,5 +75,13 @@ struct Config {
     }
 };
 inline const std::string ini="/data/ps5sx2-smb.ini";
-inline Config& config() {static Config c=Config::read(ini);return c;}
+inline int active=nbprofiles::active(ini),slot=active;
+inline std::string target(){return nbprofiles::path(ini,slot);}
+inline Config& config() {static Config c=Config::read(target());return c;}
+inline void cycle(int step) { slot=(slot+step+3)%4+1;config()=Config::read(target()); }
+inline std::string profile() {
+    auto& c=config();
+    return std::to_string(slot)+"/4"+(slot==active?"  Selected  ":"  ")+
+        (!c.editable?"Managed by INI":c.address.empty()?"Add guest share":c.address);
+}
 }
