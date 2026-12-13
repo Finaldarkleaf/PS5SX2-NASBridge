@@ -2,6 +2,16 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 24 — Explicit resume source
+
+[Download Test 24](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49122160714/artifacts/16679377232) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49122160714) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49122160511)
+
+Replace only `/data/homebrew/PPSA99203/eboot.bin`. SHA-256 is `6e4aa2cc92786e3c5c99195ef717f6b902bb30d6b05dc34b600d4dffcd808fb6`.
+
+The Test 23 console log showed a manual slot 1 restore. Test 24 separates Cross (automatic save) and Triangle (newest manual slot). Square starts fresh. Continue playing uses the automatic save only. The prompt checks the serial, then the emulator checks the precise disc CRC before loading. Missing matches start normally without switching save types.
+
+The freeze after restore remains under investigation. If it happens, collect `/data/PCSX2/nasbridge-resume.log` before another attempt. To leave without replacing an automatic save, press Square twice on Back to shelf.
+
 ## Test 23 — Resume freeze investigation
 
 [Download Test 23](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49120700516/artifacts/16679505058) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49120700516) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49120700467)
