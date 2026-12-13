@@ -2,9 +2,18 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 29 — Shelf save browser and PS5 local time
+
+[Download the signed Test 29 build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49140060771/artifacts/16687237572). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. Awaiting console testing.
+
+- Open the resume dialog with Cross, or R3 then Triangle when auto-resume is enabled. Triangle in the dialog browses occupied manual slots. Use the D-pad to select, Cross to load and Circle to return. The selected path must match the running disc and slot.
+- L1 previews the backup before Cross loads it. Screenshots are carried forward when an automatic save with a preview is replaced. Older backups may show cover art. The backup timestamp records when the backup copy was created.
+- Save dates follow PS5 time zone and 12/24-hour preferences with a labelled UTC fallback. Last played records launch time starting with Test 29. Previously recorded playtime and favourites remain available.
+- Continue Playing distinguishes backup-only games and displays playtime and available last-played dates.
+
 ## Test 28 — Continue Playing and recovery
 
-[Download the signed Test 28 build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49134648717/artifacts/16684791795). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. PS5 verification pending.
+[Download the signed Test 28 build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49134648717/artifacts/16684791795). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. The tester reported success on PS5.
 
 - From All games, tap L2 for Continue Playing. It includes automatic saves and backups, matched by serial. The running disc CRC is checked on load.
 - Open the resume prompt with Cross or use R3 then Triangle if auto-resume is enabled. Save times use Oslo time (CET/CEST).
