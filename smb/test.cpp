@@ -56,17 +56,17 @@ int main(int argc, char** argv) {
         assert(iso && chd);
         unsigned char b[32];
         assert(fread(b,1,32,iso)==32);
-        assert(system("sudo systemctl restart smbd && sleep 1")==0);
+        assert(system("sudo systemctl reset-failed smbd && sudo systemctl restart smbd && sleep 1")==0);
         for(auto* f:{iso,chd}) {
             assert(fseeko(f,0x100000021LL,SEEK_SET)==0);
             assert(fread(b,1,4,f)==4 && !memcmp(b,"tail",4));
         }
         assert(nb_smb_counter(0)==1 && nb_smb_counter(1)==1);
-        assert(system("touch '/tmp/discs/PS2/Disc 1.iso' && sudo systemctl restart smbd && sleep 1")==0);
+        assert(system("touch '/tmp/discs/PS2/Disc 1.iso' && sudo systemctl reset-failed smbd && sudo systemctl restart smbd && sleep 1")==0);
         assert(fseeko(iso,0,SEEK_SET)==0 && fread(b,1,4,iso)==0);
         assert(nb_smb_counter(2)>0);
         fclose(iso);fclose(chd);
-        fprintf(stderr,"Verified probe, recovery on two handles and changed-image refusal\\n");
+        fprintf(stderr,"Verified probe, recovery on two handles and changed-image refusal\n");
         return 0;
     }
     assert(shares.front().state.find(std::string("0x0")+argv[1])!=std::string::npos);
