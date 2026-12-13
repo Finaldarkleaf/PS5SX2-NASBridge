@@ -44,6 +44,7 @@ b=b.replace("  s32 overlay = -1;",'''  auto nbPref=[&](const char* key,int def,i
   nb::corner=nbPref("NBCorner",0,3);
   nb::scale=nbPref("NBSize",1,3);
   nb::shortcut=nbPref("NBShortcut",0,2);
+  nbstate::interval=nbPref("NBInterval",0,4);
   nb::autosave=nbPref("NBAuto",1,1);
   s32 overlay = -1;''')
 boot.write_text(b)

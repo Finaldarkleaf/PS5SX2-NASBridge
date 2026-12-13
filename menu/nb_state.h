@@ -7,6 +7,9 @@
 #include <cstring>
 #include <cerrno>
 #include <ctime>
+#include <cstdint>
+#include <chrono>
+#include <atomic>
 #include <vector>
 #include <algorithm>
 #include <unordered_map>
@@ -67,6 +70,21 @@ inline bool verify(const std::string& file) {
     if(!fp) return false;
     char header[8]={};
     bool ok=std::fread(header,1,8,fp)==8 && std::memcmp(header,"OPS2STAT",8)==0;
+    uint32_t version=0,count=0;
+    auto read=[&](auto& v){return std::fread(&v,sizeof(v),1,fp)==1;};
+    ok=ok && read(version) && version && read(count) && count>=2 && count<=256;
+    bool internal=false,ram=false;
+    for(uint32_t i=0;ok && i<count;++i) {
+        char name[257]={};uint32_t len=0;uint64_t size=0;
+        ok=read(len) && len && len<=256 && std::fread(name,1,len,fp)==len &&
+            !std::memchr(name,0,len) && read(size) && size;
+        if(!ok) break;
+        long pos=std::ftell(fp);
+        ok=pos>=0 && pos<=st.st_size && size<=uint64_t(st.st_size-pos) && !std::fseek(fp,long(size),SEEK_CUR);
+        internal|=!std::strcmp(name,"PCSX2 Internal Structures.dat");
+        ram|=!std::strcmp(name,"eeMemory.bin");
+    }
+    ok=ok && internal && ram && std::ftell(fp)==st.st_size;
     std::fclose(fp);
     return ok;
 }
@@ -187,10 +205,53 @@ inline int chosenSlot(const std::string& expected) {
     struct stat st{};
     return c.path==expected && valid(expected,st) && st.st_mtime==c.modified?c.number:0;
 }
+inline constexpr int minutes[]={0,5,10,15,30};
+inline std::atomic<int> interval{0};
+struct Timer {
+    long long last=0,elapsed=0;
+    int setting=0;
+    bool tick(long long now,int mode,bool active) {
+        auto delta=now-last;last=now;
+        if(mode!=setting || !mode) {setting=mode;elapsed=0;return false;}
+        if(!active || delta<=0 || delta>2000) return false;
+        elapsed+=delta;
+        if(elapsed<minutes[mode]*60000LL) return false;
+        elapsed=0;return true;
+    }
+};
+inline Timer timer;
+inline const char* suffixes[]={".bak",".bak2",".bak3"};
+inline std::string rotated;
+inline std::unordered_map<std::string,std::vector<std::string>> archive;
+inline std::vector<std::string> history;
+inline int position=0;
+inline void focus(int delta) {
+    previous.clear();previousStamp.clear();
+    if(history.empty()) return;
+    int n=int(history.size());
+    position=(position+n+delta)%n;
+    previous=history[position];
+    struct stat st{};
+    if(valid(previous,st)) previousStamp=localStamp(st.st_mtime);
+}
+inline bool eraseBackup() {
+    if(!deleting || panel!=Panel::Backup || position>=int(history.size()) ||
+       history[position]!=previous || !verify(previous)) return false;
+    for(auto suffix:suffixes) if(previous.ends_with(std::string(".nb-auto.p2s")+suffix)) {
+        if(std::remove(previous.c_str())) return false;
+        std::remove((previous+".nbpreview").c_str());return true;
+    }
+    return false;
+}
+inline bool recoveryMatch(const std::string& primary,const std::string& alt) {
+    auto name=primary.substr(primary.find_last_of('/')+1);
+    for(auto suffix:suffixes)
+        if(previous==primary+suffix || (!alt.empty() && previous==alt+"/"+name+suffix)) return true;
+    return false;
+}
 inline std::string recoveryPath(const std::string& primary,const std::string& alt) {
     if(primary.empty() || !verify(previous)) return {};
-    auto name=primary.substr(primary.find_last_of('/')+1);
-    return previous==primary+".bak" || (!alt.empty() && previous==alt+"/"+name+".bak") ? previous : std::string();
+    return recoveryMatch(primary,alt)?previous:std::string();
 }
 inline bool erasePrimary(const std::string& serial) {
     auto it=saves.find(serial);
@@ -213,7 +274,7 @@ inline bool toggle() {
     skip=!skip;return true;
 }
 inline void refresh() {
-    saves.clear();backups.clear();
+    saves.clear();backups.clear();archive.clear();
     struct stat st{};
     skip=valid(flag,st);
     for(auto dir:{directory,alternate()}) {
@@ -222,13 +283,15 @@ inline void refresh() {
         if(!d) continue;
         while(auto* e=readdir(d)) {
             std::string name=e->d_name;
-            bool bak=name.ends_with(".nb-auto.p2s.bak");
-            if(bak) name.resize(name.size()-4);
+            std::string suffix;
+            for(auto ext:suffixes) if(name.ends_with(ext)) {suffix=ext;name.resize(name.size()-suffix.size());break;}
+            bool bak=!suffix.empty();
             auto i=name.rfind(" (");
             if(!i || i==std::string::npos || !name.ends_with(").nb-auto.p2s") ||
                name.size()!=i+23 || name.find_first_not_of("0123456789abcdefABCDEF",i+2)!=i+10) continue;
-            auto file=dir+"/"+name+(bak?".bak":"");
+            auto file=dir+"/"+name+suffix;
             if(!verify(file)) continue;
+            if(bak) archive[name.substr(0,i)].push_back(file);
             auto& old=(bak?backups:saves)[name.substr(0,i)];
             struct stat prev{};
             if(!valid(old,prev) || (valid(file,st) && st.st_mtime>prev.st_mtime)) old=file;
@@ -238,25 +301,39 @@ inline void refresh() {
 }
 inline bool inspect(const std::string& image,const std::string& serial) {
     manual=recovering=deleting=deleteError=false;
-    previous=backups.count(serial)?backups.at(serial):std::string();
-    if(!verify(previous)) previous.clear();
-    struct stat backupInfo{};
-    previousStamp=valid(previous,backupInfo)?localStamp(backupInfo.st_mtime):std::string();
-    hasAuto=available(image,serial,true);
+    history=archive[serial];
+    std::erase_if(history,[](const auto& path){return !verify(path);});
+    std::sort(history.begin(),history.end(),[](const auto& a,const auto& b){
+        struct stat x{},y{};valid(a,x);valid(b,y);
+        if(x.st_mtime!=y.st_mtime) return x.st_mtime>y.st_mtime;
+        return x.st_mtim.tv_nsec>y.st_mtim.tv_nsec;
+    });
+    position=0;focus(0);
     selected=saves.count(serial)?saves.at(serial):std::string();
     stamp.clear();
     struct stat st{};
     if(valid(selected,st)) stamp=localStamp(st.st_mtime);
     else selected.clear();
-    auto alt=alternate();
-    if(!hasAuto && !alt.empty()) hasAuto=exists(alt,serial,1);
+    hasAuto=!selected.empty() && verify(selected);
     report("Shelf lookup "+serial+" in "+directory+(hasAuto?" found auto-save":" no auto-save"));
     listSlots(serial);hasManual=!choices.empty();
     return hasAuto || hasManual || !previous.empty();
 }
 // Keep the primary intact until both the backup and the new state are complete.
 inline bool backup(const std::string& dest) {
+    rotated.clear();
     if(!verify(dest)) return true;
+    std::string target;
+    struct stat oldest{};
+    for(auto ext:suffixes) {
+        auto path=dest+ext;
+        struct stat info{};
+        if(!valid(path,info) || !verify(path)) {target=path;break;}
+        if(target.empty() || info.st_mtime<oldest.st_mtime ||
+           (info.st_mtime==oldest.st_mtime && info.st_mtim.tv_nsec<oldest.st_mtim.tv_nsec)) {
+            oldest=info;target=path;
+        }
+    }
     const auto tmp=dest+".bak.tmp";
     FILE* src=std::fopen(dest.c_str(),"rb");
     if(!src) return false;
@@ -268,7 +345,7 @@ inline bool backup(const std::string& dest) {
         if(std::fwrite(buf.data(),1,n,dst)!=n) {ok=false;break;}
     if(std::ferror(src)) ok=false;
     std::fclose(src);
-    if(std::fclose(dst)==0 && ok && verify(tmp) && !std::rename(tmp.c_str(),(dest+".bak").c_str())) return true;
+    if(std::fclose(dst)==0 && ok && verify(tmp) && !std::rename(tmp.c_str(),target.c_str())) {rotated=target;return true;}
     std::remove(tmp.c_str());return false;
 }
 template<class Write> bool replace(const std::string& dest,Write write) {
@@ -276,7 +353,7 @@ template<class Write> bool replace(const std::string& dest,Write write) {
     const auto tmp=dest+".pending";
     std::remove(tmp.c_str());
     struct stat st{};
-    if(write(tmp) && valid(tmp,st)) {
+    if(write(tmp) && verify(tmp)) {
         if(!backup(dest)) {report("Backup failed, primary preserved");std::remove(tmp.c_str());return false;}
         if(!std::rename(tmp.c_str(),dest.c_str())) return true;
         report("Rename failed errno "+std::to_string(errno));

@@ -36,9 +36,64 @@ static nb::Image NbCover(const fe::GameInfo& game,fe::Fonts& font) {
 extern "C" unsigned nb_smb_counter(int);
 extern "C" uint64_t nb_smb_data_count(int);
 extern "C" void NbStateStep(const char* step) {nbstate::trace(step);}
+static bool NbWriteAuto(const std::string& autoPath,std::string& msg) {
+        if(autoPath.empty()) {msg="No automatic save path";return false;}
+#ifdef NB_HAS_STATFS
+        struct statfs fs{};
+        struct stat existing{};
+        unsigned long long required=64ULL<<20;
+        if(nbstate::valid(autoPath,existing)) required+=existing.st_size;
+        if(!statfs(nbstate::directory.c_str(),&fs) && (fs.f_bavail<=0 ||
+           static_cast<unsigned long long>(fs.f_bavail)*fs.f_bsize<required)) {
+            msg="Low storage. Free "+std::to_string(required>>20)+" MiB for this save.";
+            nbstate::report(msg);return false;
+        }
+#endif
+        nb::Image oldPic;
+        bool rotate=nbstate::verify(autoPath);
+        bool oldPreview=rotate && nb::preview(autoPath,oldPic,false);
+        bool ok=nbstate::replace(autoPath,[](const std::string& tmp) {
+            bool failed=false;
+            VMManager::SaveState(tmp.c_str(),false,false,[&](const std::string& err){
+                failed=true;nbstate::report("Save failed: "+err);
+            });
+            return !failed && nbstate::verify(tmp);
+        });
+        if(!ok || !nbstate::verify(autoPath)) {
+            msg="Save failed. Check free space and nasbridge-autosave.log";
+            nbstate::report(msg);return false;
+        }
+        if(rotate && (!oldPreview || !nb::preview(nbstate::rotated,oldPic,true)))
+            std::remove((nbstate::rotated+".nbpreview").c_str());
+        nb::Image pic;
+        if(!MTGS::SaveMemorySnapshot(360,270,true,true,&pic.w,&pic.h,&pic.pixels)
+           || !nb::preview(autoPath,pic,true)) {
+            std::remove((autoPath+".nbpreview").c_str());
+            nbstate::report("Saved without preview");
+        }
+        nbstate::remember(nbstate::launched,autoPath);
+        struct stat st{};
+        nbstate::valid(autoPath,st);
+        return true;
+}
 void NbResumeTick(bool userAction) {
     auto& gate=nbstate::gate;
     if(!gate.armed) {
+        int mode=nbstate::interval.load();
+        if(mode && !nbstate::checkFrames && !userAction && !nb::active &&
+           VMManager::GetState()==VMState::Running && VMManager::Internal::HasBootedELF() &&
+           nbstate::timer.tick(std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch()).count(),mode,true)) {
+            const auto serial=VMManager::GetDiscSerial();
+            auto crc=VMManager::GetDiscCRC();
+            if(!serial.empty() && crc) {
+                auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
+                std::string status;
+                nbstate::report("Test 32 timed save "+serial,true);
+                if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
+                else nbstate::report("Timed save verified");
+            }
+        }
         if(nbstate::checkFrames) {
             if(nbstate::checkFrames==120) nbstate::trace("CPU polling resumed");
             if(nbstate::checkFrames==119 || nbstate::checkFrames==111 || nbstate::checkFrames==91 ||
@@ -76,8 +131,7 @@ void NbResumeTick(bool userAction) {
     const auto primary=nbstate::automatic(path(1));
     const auto automatic=nbstate::recovering?nbstate::recoveryPath(primary,nbstate::alternate()):
         nbstate::locate(primary,nbstate::alternate());
-    struct stat info{};
-    const bool found=!serial.empty() && crc && nbstate::valid(automatic,info);
+    const bool found=!serial.empty() && crc && nbstate::verify(automatic);
     const bool useAuto=!nbstate::manual;
     nbstate::trace(found?"Matched automatic state":"No matching automatic state");
     nbstate::trace(("Newest manual slot: "+std::to_string(slot)).c_str());
@@ -248,10 +302,13 @@ static void NbLoop()
             add(5,"FPS graph",g_orbis_fps_graph?"On":"Off");
             add(6,"Quick Settings shortcut",combos[nb::shortcut.load()]);
             add(7,"Game shortcuts","Configure");
+            int period=nbstate::minutes[nbstate::interval.load()];
+            add(9,"Timed auto-save",period?std::to_string(period)+" min":"Off");
             add(8,"Auto-resume (all games)",nbstate::skip?"On":"Off");
             f.hint="Left / Right   Change      Cross   Select";
             if(msg.empty()) f.status=row==0?"Separate automatic save. Manual slots stay untouched.":
                 row==1?"Changes internal resolution only. Relaunch if needed.":
+                row==9?"May briefly pause gameplay. Three backups per disc.":
                 row==8?"Cross resumes automatically. R3 then Triangle shows launch choices.":
                 row==6?"Hold for two seconds. Avoid overlapping game shortcuts.":"Changes apply on resume";
         } else {
@@ -271,35 +328,13 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 29: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 32: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
         }
         msg="Writing automatic save...";draw();
-        nb::Image oldPic;
-        bool rotate=nbstate::verify(autoPath);
-        bool oldPreview=rotate && nb::preview(autoPath,oldPic,false);
-        bool ok=nbstate::replace(autoPath,[](const std::string& tmp) {
-            bool failed=false;
-            VMManager::SaveState(tmp.c_str(),false,false,[&](const std::string& err){
-                failed=true;nbstate::report("Save failed: "+err);
-            });
-            return !failed && nbstate::verify(tmp);
-        });
-        if(!ok || !nbstate::verify(autoPath)) {
-            msg="Auto-save failed. See nasbridge-autosave.log";
-            nbstate::report(msg);return false;
-        }
-        if(rotate && (!oldPreview || !nb::preview(autoPath+".bak",oldPic,true)))
-            std::remove((autoPath+".bak.nbpreview").c_str());
-        nb::Image pic;
-        if(!MTGS::SaveMemorySnapshot(360,270,true,true,&pic.w,&pic.h,&pic.pixels)
-           || !nb::preview(autoPath,pic,true)) {
-            std::remove((autoPath+".nbpreview").c_str());
-            nbstate::report("Saved without preview");
-        }
-        nbstate::remember(nbstate::launched,autoPath);
+        if(!NbWriteAuto(autoPath,msg)) return false;
         struct stat st{};
         nbstate::valid(autoPath,st);
         existsNow=savedNow=true;
@@ -318,7 +353,7 @@ static void NbLoop()
         }
         int armed=confirm;
         confirm=0;msg.clear();
-        int count=page==0?(game.stem.empty()?7:8):page==1?10:page<4?1:page==4?9:int(pages[page].rows.size());
+        int count=page==0?(game.stem.empty()?7:8):page==1?10:page<4?1:page==4?10:int(pages[page].rows.size());
         if(k==1024 || k==2048) {
             page=nb::wrap(page+(k==1024?-1:1),int(pages.size()));row=0;
         } else if(k==16 || k==64) row=nb::wrap(row+(k==16?-1:1),count);
@@ -368,7 +403,11 @@ static void NbLoop()
         } else if(page==4 && (k==32 || k==128 || k==0x4000)) {
             int step=k==128?-1:1;
             bool ok=true;
-            if(row==8) ok=nbstate::toggle();
+            if(row==9) {
+                int next=nb::wrap(nbstate::interval.load()+step,5);
+                ok=saveOption("PS5SX2/NBInterval",next);
+                if(ok) {nbstate::interval=next;nbstate::timer={};}
+            } else if(row==8) ok=nbstate::toggle();
             else if(row==7) {
                 bool found=false;
                 for(int j=5;j<int(pages.size()) && !found;++j)

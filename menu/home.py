@@ -127,7 +127,7 @@ edit('else if(hub::home().open)', '''else if(nbstate::prompt) {
         else if(nbstate::deleting) {
             if(in.circle && !m_prev.circle) nbstate::deleting=false;
             else if(in.cross && !m_prev.cross) {
-                if(nbstate::erasePrimary(m_games[m_selected].serial)) {
+                if(nbstate::panel==nbstate::Panel::Backup?nbstate::eraseBackup():nbstate::erasePrimary(m_games[m_selected].serial)) {
                     nbstate::prompt=false;
                     nbstate::refresh();
                     int keep=Chosen();query.clear();hits=hit=0;m_held=0;
@@ -140,6 +140,10 @@ edit('else if(hub::home().open)', '''else if(nbstate::prompt) {
             int delta=((in.down&&!m_prev.down)||(in.right&&!m_prev.right))-((in.up&&!m_prev.up)||(in.left&&!m_prev.left));
             if(in.circle && !m_prev.circle) {
                 nbstate::panel=nbstate::Panel::Main;resumeDirty=true;
+            } else if(!slots && delta) {
+                nbstate::focus(delta);resumeDirty=true;
+            } else if(!slots && !resumeDirty && in.r1 && !m_prev.r1) {
+                nbstate::deleting=true;nbstate::deleteError=false;
             } else if(slots && delta && !nbstate::choices.empty()) {
                 int count=int(nbstate::choices.size());
                 nbstate::cursor=(nbstate::cursor+count+delta)%count;resumeDirty=true;
@@ -208,17 +212,20 @@ edit('if(hub::home().open) {\n        auto& h=hub::home();\n        auto& db=nbl
             action(1610,1480,icon::DpadUpDown,"Select");
             action(2160,1480,icon::Cross,"Load");
             action(2690,1480,icon::Circle,"Back");
-        } else if(nbstate::panel==nbstate::Panel::Backup) {
-            center(900,62,"Previous automatic save",white);
+        } else if(nbstate::panel==nbstate::Panel::Backup && !nbstate::deleting) {
+            center(870,56,"Backup   "+std::to_string(nbstate::position+1)+" / "+std::to_string(nbstate::history.size()),white);
+            center(944,35,"Left / Right   Browse       R1   Delete backup",dim);
             center(1030,44,nbstate::previousStamp,accent);
             center(1180,38,resumeSet && !resumeDirty?"Load this backup?":"No screenshot available",dim);
             action(1750,1410,icon::Cross,"Load backup");
             action(2540,1410,icon::Circle,"Back");
         } else if(nbstate::deleting) {
-            center(875,62,"Delete this automatic save?",white);
-            center(1000,38,nbstate::selected.substr(nbstate::selected.find_last_of('/')+1),accent);
-            center(1110,40,nbstate::stamp,white);
-            center(1230,38,nbstate::deleteError?"Could not delete save":"Manual slots and backup stay untouched",dim);
+            const bool backup=nbstate::panel==nbstate::Panel::Backup;
+            const auto& target=backup?nbstate::previous:nbstate::selected;
+            center(875,62,backup?"Delete this backup?":"Delete this automatic save?",white);
+            center(1000,38,target.substr(target.find_last_of('/')+1),accent);
+            center(1110,40,backup?nbstate::previousStamp:nbstate::stamp,white);
+            center(1230,38,nbstate::deleteError?"Could not delete save":"Other saves will be kept",dim);
             action(1780,1400,icon::Cross,"Delete save");
             action(2480,1400,icon::Circle,"Cancel");
         } else {
@@ -229,7 +236,7 @@ edit('if(hub::home().open) {\n        auto& h=hub::home();\n        auto& db=nbl
             action(1650,1180,icon::Square,"Start fresh");
             action(2360,1180,icon::Circle,"Cancel");
             Fonts::AddRoundedRect(ui,1640*k,1250*k,1500*k,3*k,1*k,dim);
-            if(!nbstate::previous.empty()) center(1360,39,"L1    View backup     "+nbstate::previousStamp,white);
+            if(!nbstate::previous.empty()) center(1360,39,"L1    Backups     "+nbstate::previousStamp,white);
             if(!nbstate::selected.empty()) center(1480,38,"R1    Delete automatic save",dim);
         }
     }
@@ -254,7 +261,7 @@ edit('nblib::session().start(s_game_path);','''nbstate::launched=s_game_path;
     hub::resume.clear();
     nbstate::gate.armed=true;
     nbstate::tracing=true;
-    nbstate::trace("Test 30: queued",true);
+    nbstate::trace("Test 32: queued",true);
 
   }
   nblib::session().start(s_game_path);''')

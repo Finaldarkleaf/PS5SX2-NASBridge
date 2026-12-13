@@ -11,11 +11,20 @@ int main() {
     auto automatic=nbstate::automatic(manual);
     assert(automatic==base+".nb-auto.p2s");
     auto write=[](std::string path){std::ofstream f(path);f<<"good";f.close();return bool(f);};
+    auto state=[](const std::string& p) {
+        std::ofstream f(p,std::ios::binary);f.write("OPS2STAT",8);
+        auto put=[&](auto x){f.write(reinterpret_cast<const char*>(&x),sizeof(x));};
+        put(uint32_t(1));put(uint32_t(2));
+        for(std::string name:{"PCSX2 Internal Structures.dat","eeMemory.bin"}) {
+            put(uint32_t(name.size()));f<<name;put(uint64_t(4));f<<"data";
+        }
+        f.close();return bool(f);
+    };
     assert(write(manual));
     assert(nbstate::exists(root,"SLUS-21059"));
     assert(!nbstate::exists(root,"SLUS-2105"));
     assert(!nbstate::replace(manual,write));
-    assert(nbstate::replace(automatic,write));
+    assert(nbstate::replace(automatic,state));nbstate::refresh();
     nbstate::directory=root;
     assert(nbstate::available("game","SLUS-21059"));
     nbstate::directory=root+"/savestates";
@@ -34,10 +43,11 @@ int main() {
     assert(!nbstate::replace(automatic,[](auto p){std::ofstream(p)<<"bad";return false;}));
     assert(!nbstate::replace(automatic,[](auto p){std::ofstream f(p);return true;}));
     for(auto file:{manual,automatic}){
-        std::string s;std::ifstream(file)>>s;assert(s=="good");
+        if(file==automatic) assert(nbstate::verify(file)); else {std::string s;std::ifstream(file)>>s;assert(s=="good");}
     }
     nbstate::directory=root;
-    auto state=[](auto p){std::ofstream f(p);f<<"OPS2STAT0123456789";f.close();return bool(f);};
+    assert(!nbstate::replace(automatic,write));
+    assert(nbstate::verify(automatic));
     assert(nbstate::replace(automatic,state));
     nbstate::refresh();
     assert(nbstate::saves.at("SLUS-21059")==automatic);
@@ -64,10 +74,24 @@ int main() {
     assert(nbstate::choices.size()==2);
     std::remove((base+".10.p2s").c_str());std::remove((base+".11.p2s").c_str());
     puts("Backup, manual matching, slot boundaries and clock formats verified");
-    std::remove((automatic+".bak").c_str());
+    for(int j=0;j<5;j++) assert(nbstate::replace(automatic,state));
+    nbstate::refresh();assert(nbstate::inspect("game","SLUS-21059"));
+    assert(nbstate::history.size()==3);
+    nbstate::panel=nbstate::Panel::Backup;
+    for(int j=0;j<3;j++) {
+        assert(!nbstate::eraseBackup());
+        nbstate::deleting=true;assert(nbstate::eraseBackup());nbstate::deleting=false;
+        nbstate::focus(1);
+    }
+    nbstate::Timer timer;
+    assert(!timer.tick(1000,0,true));
+    for(int j=0;j<300;j++) assert(!timer.tick(2000+j*1000,1,true));
+    assert(timer.tick(302000,1,true));
+    assert(!timer.tick(900000,1,true));
+    puts("Three backup rotation, guarded deletion and timer verified");
     std::remove(automatic.c_str());
     assert(nbstate::inspect("game","SLUS-21059") && !nbstate::hasAuto && nbstate::hasManual);
-    assert(nbstate::replace(automatic,write));
+    assert(nbstate::replace(automatic,state));nbstate::refresh();
     std::remove(manual.c_str());
     assert(nbstate::inspect("game","SLUS-21059") && nbstate::hasAuto && !nbstate::hasManual);
     puts("Selection verified: auto-only, manual-only, both, neither, no implicit slot fallback");assert(nbstate::exists(root,"SLUS-21059"));
@@ -82,6 +106,7 @@ int main() {
     sub=root+"/savestates/SLUS-21059 (001234AB).nb-auto.p2s";
     assert(write(sub) && !nbstate::verify(sub));
     {std::ofstream file(sub);file<<"OPS2STATabcdefgh1234567890";}
+    assert(!nbstate::verify(sub));assert(state(sub));
     assert(nbstate::verify(sub));
     assert(nbstate::locate(automatic,root+"/savestates")==sub);
     assert(nbstate::locate(root+"/other.nb-auto.p2s",root+"/savestates")==root+"/other.nb-auto.p2s");
