@@ -2,6 +2,23 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 18 — Library and Continue Playing
+
+[Download Test 18](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49101217365/artifacts/16670494726) · [Build and library tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49101217365) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49101217322)
+
+Close the app and back up the console-tested Test 17 executable. Replace only `/data/homebrew/PPSA99203/eboot.bin`. Keep your configuration, index, library, artwork and saves. The extracted executable is 41,181,758 bytes with SHA-256 `22b42ce48b73b0c8f51b03760aa2ad0e41688d070463ba523fdd48882da9c89b`.
+
+On the shelf press R3, then Square for Library. On an empty shelf R3 opens Library directly. Use Up/Down to navigate, Left/Right to change values, Cross to select and Circle to close.
+
+- Continue playing opens the selected disc and looks up the newest nonempty slot from 1 through 10 by disc serial and CRC. Without a match it starts normally. Regular shelf Play stays unchanged.
+- Recently played opens your history with the newest game first. Recently played and Most played keep their primary order when sorting.
+- Sort by title, region, size or playtime. Optional grouping combines matching titles ignoring ASCII case. Use Versions to switch discs. Check the region and serial before launching.
+- New collection includes the selected game. Pick a collection with Left/Right on Membership, then Cross to add or remove the game. Open collection filters the shelf. Circle on the filtered shelf returns to All games.
+- Totals count individual visible disc entries across the library before grouping and collection filters. Grid browsing queues up to eight covers from the next page.
+- Collection membership, grouping and sort preferences use `/data/PCSX2/nasbridge-collections.dat`.
+
+Host tests and Samba checks passed. Test 18 still needs PS5 validation, particularly loading a state on launch and switching disc versions.
+
 ## Test 17 — Grid and cover controls
 
 [Download Test 17](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49099266454/artifacts/16670167027) · [Build and grid tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49099266454) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49099266425)
