@@ -2,6 +2,14 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. Test 9 is ready for console testing. NFS and the new menu still need hardware validation.
 
+## Test 11 — large libraries and shelf branding
+
+[Download Test 11](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49055038050/artifacts/16651730026) · [Build and cache test](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49055038050) · [Samba checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49055038084)
+
+Replace only the extracted eboot.bin with the app closed. Keep the SMB INI. The shelf header now reads PS5SX2-NASBridge and omits the social handles. Based on [swordpdf's PS5SX2](https://github.com/Swordpdf/PS5SX2).
+
+For libraries over 100 entries, the shelf loads textures near the selection and scrolling position, retaining up to 58 game slots. Distant artwork loads on demand. A temporary case appears while the correct one loads. Test rapid L1/R1 scrolling, Triangle search jumps and returning to previous selections on console.
+
 ## Test 10 — shelf search and guest SMB settings
 
 [Download Test 10](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49049315043/artifacts/16649075651) · [Build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49049315043) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49049315135)
