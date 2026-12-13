@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "nb_library.h"
+#include "nb_state.h"
 namespace hub {
 inline std::string resume;
 inline const char* sorts[]={"Title A-Z","Region","Largest first","Most played"};
@@ -187,7 +188,7 @@ struct Home : Discovery {
             titles[i]=fold(g.title);
             if(g.hidden && !hidden) continue;
             ++count;bytes+=g.bytes;seconds+=st.seconds;
-            show[i]=matches(i) && db.visible(st,g.file) && (active.empty() || data.count(key(active,db.id(g.path))));
+            show[i]=(db.view!=nblib::ContinuePlaying || nbstate::resumable(g.serial)) && matches(i) && db.visible(st,g.file) && (active.empty() || data.count(key(active,db.id(g.path))));
         }
         std::sort(all.begin(),all.end(),[&](const auto& a,const auto& b) {
             int i=a.index,j=b.index;

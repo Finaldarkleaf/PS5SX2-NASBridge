@@ -124,7 +124,34 @@ inline bool available(const std::string& image,const std::string& serial,bool au
     return exists(directory,serial,autoOnly?1:0);
 }
 inline std::unordered_map<std::string,std::string> saves;
-inline std::string selected,stamp;
+inline std::unordered_map<std::string,std::string> backups;
+inline std::string selected,stamp,previous,previousStamp;
+inline bool recovering=false,deleting=false,deleteError=false;
+inline bool resumable(const std::string& id) {return saves.count(id)||backups.count(id);}
+// Oslo changes offset at 01:00 UTC on the last Sunday in March and October.
+inline std::string oslo(std::time_t t) {
+    struct tm u{};
+    if(!gmtime_r(&t,&u)) return {};
+    int sunday=u.tm_mday-u.tm_wday;
+    bool after=sunday>=25 && (u.tm_wday!=0 || u.tm_hour>=1);
+    bool summer=(u.tm_mon>2 && u.tm_mon<9) || (u.tm_mon==2 && after) || (u.tm_mon==9 && !after);
+    t+=summer?7200:3600;
+    char buf[48]={};
+    if(!gmtime_r(&t,&u) || !std::strftime(buf,sizeof(buf),"%Y-%m-%d   %H:%M",&u)) return {};
+    return std::string(buf)+(summer?" CEST":" CET");
+}
+inline std::string recoveryPath(const std::string& primary,const std::string& alt) {
+    if(primary.empty() || !verify(previous)) return {};
+    auto name=primary.substr(primary.find_last_of('/')+1);
+    return previous==primary+".bak" || (!alt.empty() && previous==alt+"/"+name+".bak") ? previous : std::string();
+}
+inline bool erasePrimary(const std::string& serial) {
+    auto it=saves.find(serial);
+    if(!deleting || it==saves.end() || it->second!=selected || !selected.ends_with(".nb-auto.p2s") ||
+       !verify(selected) || std::remove(selected.c_str())) return false;
+    std::remove((selected+".nbpreview").c_str());
+    saves.erase(it);return true;
+}
 inline bool skip=false;
 inline const char* flag="/data/PCSX2/nasbridge-auto-resume.flag";
 inline bool toggle() {
@@ -139,7 +166,7 @@ inline bool toggle() {
     skip=!skip;return true;
 }
 inline void refresh() {
-    saves.clear();
+    saves.clear();backups.clear();
     struct stat st{};
     skip=valid(flag,st);
     for(auto dir:{directory,alternate()}) {
@@ -148,12 +175,14 @@ inline void refresh() {
         if(!d) continue;
         while(auto* e=readdir(d)) {
             std::string name=e->d_name;
+            bool bak=name.ends_with(".nb-auto.p2s.bak");
+            if(bak) name.resize(name.size()-4);
             auto i=name.rfind(" (");
             if(!i || i==std::string::npos || !name.ends_with(").nb-auto.p2s") ||
                name.size()!=i+23 || name.find_first_not_of("0123456789abcdefABCDEF",i+2)!=i+10) continue;
-            auto file=dir+"/"+name;
+            auto file=dir+"/"+name+(bak?".bak":"");
             if(!verify(file)) continue;
-            auto& old=saves[name.substr(0,i)];
+            auto& old=(bak?backups:saves)[name.substr(0,i)];
             struct stat prev{};
             if(!valid(old,prev) || (valid(file,st) && st.st_mtime>prev.st_mtime)) old=file;
         }
@@ -161,21 +190,22 @@ inline void refresh() {
     }
 }
 inline bool inspect(const std::string& image,const std::string& serial) {
-    manual=false;
+    manual=recovering=deleting=deleteError=false;
+    previous=backups.count(serial)?backups.at(serial):std::string();
+    if(!verify(previous)) previous.clear();
+    struct stat backupInfo{};
+    previousStamp=valid(previous,backupInfo)?oslo(backupInfo.st_mtime):std::string();
     hasAuto=available(image,serial,true);
     selected=saves.count(serial)?saves.at(serial):std::string();
     stamp.clear();
     struct stat st{};
-    if(valid(selected,st)) {
-        char date[48]={};struct tm utc{};
-        auto t=st.st_mtime;
-        if(gmtime_r(&t,&utc) && std::strftime(date,sizeof(date),"%Y-%m-%d   %H:%M UTC",&utc)) stamp=date;
-    }
+    if(valid(selected,st)) stamp=oslo(st.st_mtime);
+    else selected.clear();
     auto alt=alternate();
     if(!hasAuto && !alt.empty()) hasAuto=exists(alt,serial,1);
     report("Shelf lookup "+serial+" in "+directory+(hasAuto?" found auto-save":" no auto-save"));
     hasManual=exists(directory,serial,2);
-    return hasAuto || hasManual;
+    return hasAuto || hasManual || !previous.empty();
 }
 // Keep the primary intact until both the backup and the new state are complete.
 inline bool backup(const std::string& dest) {

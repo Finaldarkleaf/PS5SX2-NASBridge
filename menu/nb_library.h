@@ -8,8 +8,8 @@
 #include <cstring>
 extern "C" unsigned long long nb_library_id();
 namespace nblib {
-enum View { All, Favourites, Recent, Most, Unplayed, Iso, Chd, Count };
-inline constexpr const char* names[]={"All games","Favourites","Recently played","Most played","Unplayed","ISO","CHD"};
+enum View { All, Favourites, Recent, Most, Unplayed, Iso, Chd, ContinuePlaying, Count };
+inline constexpr const char* names[]={"All games","Favourites","Recently played","Most played","Unplayed","ISO","CHD","Continue Playing"};
 struct Stat { unsigned long long seconds=0, order=0; bool favourite=false; };
 inline std::string duration(unsigned long long seconds) {
     if(seconds<60) return std::to_string(seconds)+"s";
@@ -109,7 +109,7 @@ struct Library {
         }
     }
     unsigned long long rank(const Stat& s) const {
-        return view==Recent?s.order:view==Most?s.seconds:0;
+        return (view==Recent || view==ContinuePlaying)?s.order:view==Most?s.seconds:0;
     }
 };
 inline Library& library(){static Library store;store.load();return store;}

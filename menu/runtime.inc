@@ -73,7 +73,9 @@ void NbResumeTick(bool userAction) {
         return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);
     });
     auto path=[&](int i){return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);};
-    const auto automatic=nbstate::locate(nbstate::automatic(path(1)),nbstate::alternate());
+    const auto primary=nbstate::automatic(path(1));
+    const auto automatic=nbstate::recovering?nbstate::recoveryPath(primary,nbstate::alternate()):
+        nbstate::locate(primary,nbstate::alternate());
     struct stat info{};
     const bool found=!serial.empty() && crc && nbstate::valid(automatic,info);
     const bool useAuto=!nbstate::manual;
@@ -273,7 +275,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 27: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 28: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;

@@ -44,6 +44,11 @@ int main(){
     std::fputs("SLUS-TEST\tStudio\tPublisher\tGenre\t2005\tJa\n",meta);std::fclose(meta);
     h.read("/tmp/meta19.tsv");
     assert(h.details("slus-test").year=="2005");
+    db.view=ContinuePlaying;
+    nbstate::backups["SLUS-TEST"]="older";
+    a.ApplyHidden(-1);assert(a.m_games.size()==1 && a.m_index.front()==16);
+    nbstate::backups.clear();a.ApplyHidden(-1);assert(a.m_games.empty());
+    db.view=All;a.ApplyHidden(-1);
     assert(h.create("Racing",id));
     assert(h.preference(true,2));
     a.ApplyHidden(16);
