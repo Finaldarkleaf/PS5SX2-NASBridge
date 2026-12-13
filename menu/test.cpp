@@ -1,7 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "model.h"
+#include "shelf.h"
 #include <cassert>
 int main() {
+    struct Game {std::string title,file,serial;};
+    Game g{"Harry Potter","Azkaban.chd","SLUS-20926"};
+    for(auto q:{"Potter","AZKABAN","slus-20926"}) assert(bridge::matches(g,bridge::fold(q)));
+    assert(!bridge::matches(g,"crash"));
+    std::string file="/tmp/shelf-test.ini";
+    std::remove(file.c_str());
+    auto c=bridge::Config::read(file);
+    assert(!c.save(file,"smb://host"));
+    assert(!c.save(file,"smb://host/share/../a"));
+    assert(c.save(file,"smb://host/Games/PS 2"));
+    assert(bridge::Config::read(file).address=="smb://host/Games/PS 2");
+    auto f=std::fopen(file.c_str(),"ab");
+    std::fputs("password=secret\\n",f);
+    std::fclose(f);
+    assert(!c.save(file,"smb://newhost/Games"));
+    std::remove(file.c_str());
     nb::Pad p;
     assert(!p.poll(0,0,0));
     assert(p.poll(64,255,1));
