@@ -2,6 +2,15 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 27 — Resume previews and backups
+
+[Download the signed Test 27 executable](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49128140233/artifacts/16682595289). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. Console verification is pending. The tester confirmed Test 26 resumed Tekken 5 in gameplay.
+
+- Create a new automatic save for a screenshot. Earlier saves fall back to the cover. The prompt shows the file time in UTC. Resume badges match by serial, and the loader checks the disc CRC at startup.
+- Quick Settings → Gameplay → Auto-resume (all games) defaults off. When enabled, Cross skips the prompt for games with an automatic save. Press R3 then Triangle on the shelf to see launch choices.
+- Each successful replacement keeps the previous valid automatic state alongside the primary as `.nb-auto.p2s.bak`. To recover, close the app, copy both files somewhere safe, then copy the backup over the matching `.nb-auto.p2s` file. Allow room for a temporary state and backup during saves.
+- Routine launch and resume success messages are silent. Failure notifications and diagnostic logs remain available.
+
 ## Test 26 — VU1 restore order
 
 [Download Test 26](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49126703687/artifacts/16681158305) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49126703687) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49126703699)
