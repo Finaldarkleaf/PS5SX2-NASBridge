@@ -3,9 +3,20 @@
 #include <atomic>
 #include <mutex>
 #include <string>
+#include <vector>
+#include <cstdint>
+#include <memory>
 namespace nb {
+inline constexpr int width=1536,height=900;
+struct Image { unsigned w=0,h=0; std::vector<uint32_t> pixels; };
+inline std::atomic<unsigned> fps{0};
+inline std::string gameTitle;
+using Pixels=std::vector<uint32_t>;
+inline std::shared_ptr<const Pixels> surface;
 struct Frame {
     std::string title, scope, hint, status, label[9], value[9];
+    std::string game,serial,time,performance,network,prev,next;
+    bool states=false,confirm=false,restart[9]={};
     int selected=0;
 };
 inline Frame frame;

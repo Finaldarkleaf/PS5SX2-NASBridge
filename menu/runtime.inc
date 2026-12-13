@@ -3,6 +3,35 @@
 #include "MTGS.h"
 #include "SPU2/spu2.h"
 #include <ctime>
+#include "../frontend/fe_covers.h"
+#include "NBPaint.h"
+#include "NBPreview.h"
+extern "C" const uint8_t fe_font_text[],fe_font_text_end[],fe_font_icons[],fe_font_icons_end[];
+extern "C" void nb_selected_title(const char* title) {nb::gameTitle=title;}
+
+static nb::Image NbCover(const fe::GameInfo& game,fe::Fonts& font) {
+    fe::CoverFinder finder(OrbisDir("covers"),OrbisDir("cache")+"/covers");
+    fe::CoverImage art;
+    for(const auto& item:finder.Find(game)) {
+        FILE* fp=std::fopen(item.path.c_str(),"rb");
+        if(!fp) continue;
+        std::fseek(fp,0,SEEK_END);
+        long size=std::ftell(fp);
+        std::rewind(fp);
+        std::vector<uint8_t> data;
+        if(size>0 && size<=12*1024*1024) data.resize(size);
+        bool ok=!data.empty() && std::fread(data.data(),1,data.size(),fp)==data.size();
+        std::fclose(fp);
+        if(ok && fe::CoverService::Decode(data,384,art,768)) break;
+        art=fe::CoverImage{};
+    }
+    if(art.rgba.empty()) fe::CoverService::PaintPlaceholder(font,game,art);
+    nb::Image out;
+    out.w=art.width;out.h=art.height;
+    out.pixels.resize(art.rgba.size()/4);
+    if(!out.pixels.empty()) std::memcpy(out.pixels.data(),art.rgba.data(),out.pixels.size()*4);
+    return out;
+}
 
 extern "C" unsigned nb_smb_counter(int);
 extern "C" uint64_t nb_smb_data_count(int);
@@ -31,7 +60,23 @@ static void NbLoop()
     game.serial=VMManager::GetDiscSerial();
     game.stem=s_game_ini_path.substr(s_game_ini_path.rfind('/')+1);
     if(game.stem.size()>4) game.stem.resize(game.stem.size()-4);
-    game.title=game.stem;
+    game.title=nb::gameTitle.empty()?game.stem:nb::gameTitle;
+    if(game.title.empty()) game.title="PS2 system menu";
+    static fe::Fonts font;
+    static const bool ready=font.Init(fe_font_text,fe_font_text_end-fe_font_text,fe_font_icons,fe_font_icons_end-fe_font_icons);
+    if(!ready) {
+        nb_paused=false;nb::active=false;VMManager::SetPaused(false);return;
+    }
+    const auto cover=NbCover(game,font);
+    std::string elapsed="Playtime unavailable";
+    {
+        auto& session=nblib::session();
+        std::lock_guard guard(session.mutex);
+        if(session.game) elapsed="Playtime   "+nblib::duration(session.game->seconds);
+    }
+    auto slotPath=[&](int slot){return VMManager::GetSaveStateFileName(game.serial.c_str(),VMManager::GetDiscCRC(),slot);};
+    nb::Image shot;
+    int seen=-1;
     Sheet sheet;
     bool global=game.stem.empty(), dirty=false;
     std::vector<Page> pages;
@@ -68,7 +113,18 @@ static void NbLoop()
     auto draw=[&]{
         nb::Frame f;
         auto& p=pages[page];
-        f.title=p.name;
+        f.title=page==0?"Quick Settings":page==1?"Save states":p.name;
+        f.prev=pages[nb::wrap(page-1,int(pages.size()))].name;
+        f.next=pages[nb::wrap(page+1,int(pages.size()))].name;
+        f.states=page==1; f.confirm=confirm!=0;
+        f.game=game.title;f.serial=game.serial.empty()?"PS5SX2":game.serial;
+        f.time=elapsed;
+        unsigned fps=nb::fps.load();
+        f.performance=fps?"Before pause   "+std::to_string(fps)+" FPS":"FPS unavailable";
+        auto accesses=nb_smb_data_count(0);
+        f.network=accesses?"SMB cache   "+std::to_string(100*nb_smb_data_count(1)/accesses)+"%":"No SMB reads";
+        if(f.states && seen!=row) {shot={};nb::preview(slotPath(row+1),shot,false);seen=row;}
+        if(!f.states) seen=-1;
         f.scope=std::to_string(page+1)+"/"+std::to_string(pages.size())+"   PAUSED   ";
         f.scope+=global?"ALL GAMES":"THIS GAME";
         f.status=msg;
@@ -89,7 +145,8 @@ static void NbLoop()
         } else if(page==1) {
             for(int i=0;i<10;i++) if(i>=base && i<base+9)
                 add(i,"Slot "+std::to_string(i+1),stamp(i+1));
-            f.hint="Square  save     Cross  load";
+            f.hint="Square   Save      Cross   Load";
+            if(msg.empty()) f.status="Slot "+std::to_string(row+1)+" of 10     /     Times in UTC";
         } else if(page==2) {
             add(0,"Output volume",std::to_string(SPU2::GetOutputVolume())+"%");
             f.hint="Left / right  adjust     Triangle  100%";
@@ -113,25 +170,29 @@ static void NbLoop()
         } else {
             sheet.SetTab(p.tab);
             for(int i=base;i<int(p.rows.size()) && i<base+9;i++)
-                add(i,p.rows[i].label,sheet.Value(p.rows[i]));
+                {add(i,p.rows[i].label,sheet.Value(p.rows[i]));f.restart[i-base]=!p.rows[i].def || p.rows[i].def->restart;}
             auto& r=p.rows[row];
             f.scope+="    "+std::to_string(row+1)+"/"+std::to_string(p.rows.size());
             if(msg.empty()) f.status=(r.def && !r.def->restart)?"Auto save / apply on resume":"Auto save / relaunch game";
             f.hint="Left / right  change    Triangle  reset";
         }
+        auto surface=nb::compose(f,f.states?shot:cover,font);
         std::lock_guard guard(nb::lock);
-        nb::frame=std::move(f);
+        nb::surface=std::move(surface);
         ++nb::revision;
     };
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
-    int ticks=0;
+    int ticks=0,refresh=0;
     while(VMManager::GetState()==VMState::Paused) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
         unsigned k=nb::key.exchange(0);
         if(k==0x2000) break;
         if(!nb::painted) {if(++ticks>180) break; continue;}
-        if(!k) continue;
+        if(!k) {
+            if(page==3 && ++refresh>=62) { refresh=0;draw(); }
+            continue;
+        }
         int armed=confirm;
         confirm=0;msg.clear();
         int count=page==0?(game.stem.empty()?6:7):page==1?10:page<4?1:int(pages[page].rows.size());
@@ -158,6 +219,12 @@ static void NbLoop()
                 bool failed=false;
                 VMManager::SaveStateToSlot(row+1,false,[&](const std::string&){failed=true;});
                 msg=failed?"Save failed":"Saved";
+                if(!failed) {
+                    nb::Image pic;
+                    seen=-1;
+                    if(!MTGS::SaveMemorySnapshot(360,270,true,true,&pic.w,&pic.h,&pic.pixels)
+                        || !nb::preview(slotPath(row+1),pic,true)) msg="Saved without preview";
+                }
             } else if(VMManager::LoadStateFromSlot(row+1,false,nullptr)) break;
             else msg="Load failed";
         } else if(page==2 && (k==32 || k==128 || k==4096)) {
@@ -171,6 +238,7 @@ static void NbLoop()
         draw();
     }
     nb::active=false;
+    {std::lock_guard guard(nb::lock);nb::surface.reset();}
     nb_paused=false;
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(false); });
     if(request==3) {OrbisBackToMenuCpu();return;}

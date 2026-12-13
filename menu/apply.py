@@ -49,3 +49,15 @@ assert g.count(marker)==1
 g=g.replace(marker,Path("menu/panel.inc").read_text()+"\n"+marker)
 at=g.index("EndPresentFrame();",g.index("void GSRenderer::PresentCurrentFrame()"))
 gs.write_text(g[:at]+"DrawNasBridgeSettings();\n\t\t\t"+g[at:])
+
+for header in ['NBPaint.h','NBPreview.h']:
+    (boot.parent/"include-orbis"/header).write_bytes((Path('menu')/header).read_bytes())
+frontend=root/'ps5/frontend/fe_ps5.cpp'
+source=frontend.read_text()
+marker='const GameInfo& g = games[static_cast<size_t>(chosen)];'
+assert source.count(marker)==1
+frontend.write_text('extern "C" void nb_selected_title(const char*);\n'+source.replace(marker,marker+'\n\tnb_selected_title(g.title.c_str());'))
+marker='s_fps = static_cast<unsigned>(static_cast<double>(s_count) / dt + 0.5);'
+source=gs.read_text()
+assert source.count(marker)==1
+gs.write_text(source.replace(marker,marker+'\n\t\tnb::fps.store(s_fps,std::memory_order_relaxed);'))
