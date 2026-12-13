@@ -2,6 +2,14 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 23 — Resume freeze investigation
+
+[Download Test 23](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49120700516/artifacts/16679505058) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49120700516) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49120700467)
+
+Test 22 froze at the Namco logo on Tekken 5. Test 23 tries the CPU input polling point used by the emulator's load shortcut, skipping the extra pause. The hardware result is pending. Keep the original state and replace only `/data/homebrew/PPSA99203/eboot.bin`. SHA-256 is `fbf251c72723a34ab17cf4c94c15f2e155f15e13e0a7d80f3fdbcd74278bc3e4`.
+
+Select Resume once. If it freezes, close the app directly and collect `/data/PCSX2/nasbridge-resume.log` before another Resume attempt replaces the log. Square at the launch prompt starts fresh. To exit without replacing the automatic save, highlight Back to shelf and press Square twice.
+
 ## Test 22 — Deferred resume
 
 [Download Test 22](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49119644965/artifacts/16678751715) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49119644965) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49119644941)
