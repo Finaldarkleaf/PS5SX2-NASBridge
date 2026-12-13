@@ -3,6 +3,7 @@
 #include "nb_index.h"
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <mutex>
 #include <cerrno>
 #include <cstring>
@@ -10,7 +11,7 @@ extern "C" unsigned long long nb_library_id();
 namespace nblib {
 enum View { All, Favourites, Recent, Most, Unplayed, Iso, Chd, ContinuePlaying, Count };
 inline constexpr const char* names[]={"All games","Favourites","Recently played","Most played","Unplayed","ISO","CHD","Continue Playing"};
-struct Stat { unsigned long long seconds=0, order=0; bool favourite=false; };
+struct Stat { unsigned long long seconds=0, order=0; bool favourite=false; long long played=0; };
 inline std::string duration(unsigned long long seconds) {
     if(seconds<60) return std::to_string(seconds)+"s";
     return (seconds>=3600?std::to_string(seconds/3600)+"h ":"")+std::to_string(seconds/60%60)+"m";
@@ -71,7 +72,7 @@ struct Library {
                 continue;
             }
             Stat s;int fav=0;
-            if(std::sscanf(value.c_str(),"%llu %llu %d",&s.seconds,&s.order,&fav)!=3) {locked=true;return;}
+            if(std::sscanf(value.c_str(),"%llu %llu %d %lld",&s.seconds,&s.order,&fav,&s.played)<3) {locked=true;return;}
             s.favourite=fav!=0;
             sequence=std::max(sequence,s.order);
             records[key]=s;
@@ -84,7 +85,7 @@ struct Library {
         data["view"]=std::to_string(view);
         for(const auto& [key,s]:records)
             if(s.order || s.favourite)
-                data[key]=std::to_string(s.seconds)+" "+std::to_string(s.order)+(s.favourite?" 1":" 0");
+                data[key]=std::to_string(s.seconds)+" "+std::to_string(s.order)+(s.favourite?" 1 ":" 0 ")+std::to_string(s.played);
         return nbindex::save(file,data);
     }
     bool toggle(const std::string& path) {
@@ -126,6 +127,7 @@ struct Session {
         auto& db=library();
         game=&db.records[db.id(path)];
         game->order=++db.sequence;
+        game->played=std::time(nullptr);
         if(!db.save()) std::printf("[NASBridge] Cannot save play history\n");
         running=true;last=Clock::now();
     }

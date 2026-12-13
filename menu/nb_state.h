@@ -7,6 +7,8 @@
 #include <cstring>
 #include <cerrno>
 #include <ctime>
+#include <vector>
+#include <algorithm>
 #include <unordered_map>
 namespace nbstate {
 inline bool prompt=false,manual=false,hasAuto=false,hasManual=false;
@@ -128,17 +130,62 @@ inline std::unordered_map<std::string,std::string> backups;
 inline std::string selected,stamp,previous,previousStamp;
 inline bool recovering=false,deleting=false,deleteError=false;
 inline bool resumable(const std::string& id) {return saves.count(id)||backups.count(id);}
-// Oslo changes offset at 01:00 UTC on the last Sunday in March and October.
-inline std::string oslo(std::time_t t) {
+#ifdef NB_CONSOLE
+extern "C" bool nb_console_time(long long,long long*,bool*);
+#endif
+inline std::string formatTime(std::time_t t,bool twelve,bool utc=false) {
     struct tm u{};
     if(!gmtime_r(&t,&u)) return {};
-    int sunday=u.tm_mday-u.tm_wday;
-    bool after=sunday>=25 && (u.tm_wday!=0 || u.tm_hour>=1);
-    bool summer=(u.tm_mon>2 && u.tm_mon<9) || (u.tm_mon==2 && after) || (u.tm_mon==9 && !after);
-    t+=summer?7200:3600;
     char buf[48]={};
-    if(!gmtime_r(&t,&u) || !std::strftime(buf,sizeof(buf),"%Y-%m-%d   %H:%M",&u)) return {};
-    return std::string(buf)+(summer?" CEST":" CET");
+    if(!std::strftime(buf,sizeof(buf),twelve?"%Y-%m-%d %I:%M":"%Y-%m-%d %H:%M",&u)) return {};
+    return std::string(buf)+(twelve?(u.tm_hour<12?" AM":" PM"):"")+(utc?" UTC":"");
+}
+inline std::string localStamp(std::time_t t) {
+#ifdef NB_CONSOLE
+    long long local=0;bool twelve=false;
+    if(nb_console_time(t,&local,&twelve)) return formatTime(local,twelve);
+#endif
+    return formatTime(t,false,true);
+}
+struct Choice { int number;std::string path,date;std::time_t modified; };
+inline std::vector<Choice> choices;
+inline int cursor=0;
+enum class Panel { Main,Slots,Backup };
+inline Panel panel=Panel::Main;
+inline std::string previewPath() {
+    if(panel==Panel::Backup) return previous;
+    if(panel==Panel::Slots && cursor<int(choices.size())) return choices[cursor].path;
+    return selected;
+}
+inline void listSlots(const std::string& serial) {
+    choices.clear();cursor=0;panel=Panel::Main;
+    if(serial.empty() || serial.find('/')!=std::string::npos) return;
+    DIR* d=opendir(directory.c_str());
+    if(!d) return;
+    const auto prefix=serial+" (";
+    while(auto* e=readdir(d)) {
+        std::string n=e->d_name;
+        if(!n.starts_with(prefix) || n.size()!=prefix.size()+16 ||
+           n.find_first_not_of("0123456789abcdefABCDEF",prefix.size())!=prefix.size()+8 ||
+           n.substr(prefix.size()+8,2)!=")." || !n.ends_with(".p2s")) continue;
+        char a=n[n.size()-6],b=n[n.size()-5];
+        if(a<'0'||a>'1'||b<'0'||b>'9') continue;
+        int num=(a-'0')*10+b-'0';
+        struct stat st{};
+        auto path=directory+"/"+n;
+        if(num>=1 && num<=10 && valid(path,st))
+            choices.push_back({num,path,localStamp(st.st_mtime),st.st_mtime});
+    }
+    closedir(d);
+    std::sort(choices.begin(),choices.end(),[](const Choice& a,const Choice& b){
+        return a.modified!=b.modified?a.modified>b.modified:a.number<b.number;
+    });
+}
+inline int chosenSlot(const std::string& expected) {
+    if(cursor<0 || cursor>=int(choices.size())) return 0;
+    const auto& c=choices[cursor];
+    struct stat st{};
+    return c.path==expected && valid(expected,st) && st.st_mtime==c.modified?c.number:0;
 }
 inline std::string recoveryPath(const std::string& primary,const std::string& alt) {
     if(primary.empty() || !verify(previous)) return {};
@@ -194,17 +241,17 @@ inline bool inspect(const std::string& image,const std::string& serial) {
     previous=backups.count(serial)?backups.at(serial):std::string();
     if(!verify(previous)) previous.clear();
     struct stat backupInfo{};
-    previousStamp=valid(previous,backupInfo)?oslo(backupInfo.st_mtime):std::string();
+    previousStamp=valid(previous,backupInfo)?localStamp(backupInfo.st_mtime):std::string();
     hasAuto=available(image,serial,true);
     selected=saves.count(serial)?saves.at(serial):std::string();
     stamp.clear();
     struct stat st{};
-    if(valid(selected,st)) stamp=oslo(st.st_mtime);
+    if(valid(selected,st)) stamp=localStamp(st.st_mtime);
     else selected.clear();
     auto alt=alternate();
     if(!hasAuto && !alt.empty()) hasAuto=exists(alt,serial,1);
     report("Shelf lookup "+serial+" in "+directory+(hasAuto?" found auto-save":" no auto-save"));
-    hasManual=exists(directory,serial,2);
+    listSlots(serial);hasManual=!choices.empty();
     return hasAuto || hasManual || !previous.empty();
 }
 // Keep the primary intact until both the backup and the new state are complete.

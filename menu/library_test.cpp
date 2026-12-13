@@ -58,6 +58,12 @@ int main(){
     assert(db.toggle(second));
     Library other;other.file=db.file;other.load();
     assert(other.view==Iso && other.get(second).favourite && other.get(first).seconds==7);
+    assert(other.get(first).played>0 && other.get(first).played==db.get(first).played);
+    nbindex::Map legacy;
+    legacy[db.id(first)]="77 4 1";
+    assert(nbindex::save(db.file,legacy));
+    Library old;old.file=db.file;old.load();
+    assert(old.get(first).played==0 && old.get(first).seconds==77 && old.get(first).favourite);
     other.source="other";assert(!other.get(second).favourite);
     std::remove(db.file.c_str());
     std::puts("Library verified: 6303 games, 7 filters, original IDs, hidden games, A-Z, playtime and persistence");

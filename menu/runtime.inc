@@ -69,10 +69,10 @@ void NbResumeTick(bool userAction) {
     nbstate::protect=true;
     const auto serial=VMManager::GetDiscSerial();
     const auto crc=VMManager::GetDiscCRC();
-    int slot=serial.empty() || !crc?0:hub::latest([&](int i){
-        return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);
-    });
     auto path=[&](int i){return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);};
+    int slot=0;
+    if(nbstate::manual && !serial.empty() && crc && nbstate::cursor<int(nbstate::choices.size()))
+        slot=nbstate::chosenSlot(path(nbstate::choices[nbstate::cursor].number));
     const auto primary=nbstate::automatic(path(1));
     const auto automatic=nbstate::recovering?nbstate::recoveryPath(primary,nbstate::alternate()):
         nbstate::locate(primary,nbstate::alternate());
@@ -142,7 +142,7 @@ static void NbLoop()
     std::vector<Page> pages;
     auto build=[&]{
         sheet.Open(paths,global?nullptr:&game);
-        pages={{"Game",{}},{"State slots UTC",{}},{"Audio",{}},{"NASBridge",{}},{"Gameplay",{}}};
+        pages={{"Game",{}},{"State slots",{}},{"Audio",{}},{"NASBridge",{}},{"Gameplay",{}}};
         for(int tab:{fe::kTabSettings,fe::kTabControls}) {
             sheet.SetTab(tab);
             std::string group;
@@ -160,11 +160,7 @@ static void NbLoop()
         auto path=VMManager::GetSaveStateFileName(game.serial.c_str(),VMManager::GetDiscCRC(),slot);
         struct stat st{};
         if(stat(path.c_str(),&st)) return "Empty";
-        char out[24]={};
-        struct tm tm{};
-        if(!gmtime_r(&st.st_mtime,&tm)) return "Used";
-        strftime(out,sizeof(out),"%Y-%m-%d %H:%M",&tm);
-        return out;
+        return nbstate::localStamp(st.st_mtime);
     };
     const char* profileNames[]={"Performance  2x","Balanced  4x","Quality  6x"};
     const char* corners[]={"Top right","Top left","Bottom right","Bottom left"};
@@ -221,7 +217,7 @@ static void NbLoop()
             for(int i=0;i<10;i++) if(i>=base && i<base+9)
                 add(i,"Slot "+std::to_string(i+1),stamp(i+1));
             f.hint="Square   Save      Cross   Load";
-            if(msg.empty()) f.status="Slot "+std::to_string(row+1)+" of 10     /     Times in UTC";
+            if(msg.empty()) f.status="Slot "+std::to_string(row+1)+" of 10     /     PS5 local time";
         } else if(page==2) {
             add(0,"Output volume",std::to_string(SPU2::GetOutputVolume())+"%");
             f.hint="Left / right  adjust     Triangle  100%";
@@ -275,12 +271,15 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 28: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 29: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
         }
         msg="Writing automatic save...";draw();
+        nb::Image oldPic;
+        bool rotate=nbstate::verify(autoPath);
+        bool oldPreview=rotate && nb::preview(autoPath,oldPic,false);
         bool ok=nbstate::replace(autoPath,[](const std::string& tmp) {
             bool failed=false;
             VMManager::SaveState(tmp.c_str(),false,false,[&](const std::string& err){
@@ -292,6 +291,8 @@ static void NbLoop()
             msg="Auto-save failed. See nasbridge-autosave.log";
             nbstate::report(msg);return false;
         }
+        if(rotate && (!oldPreview || !nb::preview(autoPath+".bak",oldPic,true)))
+            std::remove((autoPath+".bak.nbpreview").c_str());
         nb::Image pic;
         if(!MTGS::SaveMemorySnapshot(360,270,true,true,&pic.w,&pic.h,&pic.pixels)
            || !nb::preview(autoPath,pic,true)) {
