@@ -2,9 +2,18 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 32 — Automatic save protection
+
+[Download Test 32](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49154208163/artifacts/16693440955). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. Console verification pending.
+
+- Each disc can have three previous automatic states (.bak, .bak2, .bak3). The oldest copy rotates out. Existing single backups remain readable. New backups retain available previews.
+- From the shelf resume prompt, L1 opens backups. Left/Right browses, Cross loads, and R1 then Cross deletes the selected backup. Circle cancels. With auto-resume enabled use R3 then Triangle to reach the prompt.
+- Quick Settings → Gameplay → Timed auto-save defaults off. Choose 5, 10, 15 or 30 minutes. A save may briefly interrupt play. Timed saves use the same rotation as Save on return. A failure suspends timed saves for the current run.
+- Free-space preflight runs when filesystem statistics are available. Staged writes and structural checks reject malformed or truncated automatic saves. This does not detect every payload error or guarantee recovery after power loss. Keep independent copies of important saves.
+
 ## Test 31 — SMB profiles and diagnostics
 
-[Download Test 31](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49148748828/artifacts/16691460068). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. PS5 testing pending.
+[Download Test 31](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49148748828/artifacts/16691460068). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. Tester reported success on PS5.
 
 Under All games → Settings → Folders → SMB share, Left/Right browses four profiles. Cross edits a guest address. Triangle tests the displayed profile in an independent read-only session. R3 selects it for the next restart. One profile mounts at a time. Test a second profile without pressing R3 to keep the first selected.
 
