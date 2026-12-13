@@ -6,8 +6,9 @@ def edit(old,new):
     global s
     assert s.count(old)==1,old
     s=s.replace(old,new)
+(fe/"nb_state.h").write_bytes(Path("menu/nb_state.h").read_bytes())
 app=fe/"fe_app.cpp"
-s='#include "hub.h"\n'+app.read_text()
+s='#include "nb_state.h"\n#include "hub.h"\n'+app.read_text()
 a=s.index("std::vector<nblib::Stat> stats(all.size());")
 b=s.index("const std::vector<int> was",a)
 s=s[:a]+'''auto show=hub::home().prepare(all,library,keep,m_show_hidden);
@@ -65,10 +66,40 @@ edit('auto show=hub::home().prepare(all,library,keep,m_show_hidden);','''auto& b
             if(it!=browser.versions.end()) for(int id:it->second) if(show[id]) libraryPreferred=id;
         }
     }''')
+edit('else if(hub::home().open)', '''else if(nbstate::prompt) {
+        if(in.circle || m_games.empty()) nbstate::prompt=false;
+        else if((in.cross && !m_prev.cross) || (in.square && !m_prev.square)) {
+            nbstate::prompt=false;
+            hub::resume=in.square?std::string():m_games[m_selected].path;
+            if(m_cfg.game_achievements.cancel) m_cfg.game_achievements.cancel();
+            m_launching=true;m_launch_time=m_time;Sound(Sfx::Launch,0);
+        }
+        m_prev=in;
+    }
+    else if(hub::home().open)''')
+edit('else if (BiosReady()) // vk-285-134','''else if (nbstate::exists("/data/PCSX2/savestates",picked.serial) && BiosReady()) {
+                    m_held=0;nbstate::prompt=true;
+                }
+                else if (BiosReady()) // vk-285-134''')
+edit('if(hub::home().open) {\n        auto& h=hub::home();\n        auto& db=nblib::library();\n        Fonts::AddRoundedRect', '''if(nbstate::prompt && n) {
+        Fonts::AddRoundedRect(ui,0,0,W,H,0,Rgba(0,0,0,0.76f));
+        Fonts::AddRoundedRect(ui,760*k,706*k,2320*k,748*k,54*k,Rgba(0.065f,0.07f,0.13f));
+        auto center=[&](float y,float px,const std::string& value,uint32_t color){
+            m_fonts->AddText(ui,Fit(*m_fonts,value,px*k,2100*k).c_str(),W*0.5f,y*k,px*k,color,0.4f,Fonts::Center);
+        };
+        center(860,46,m_games[m_selected].title,accent);
+        center(1000,72,"Resume your game?",white);
+        center(1130,40,"Loads the newest state matching this disc. Otherwise starts normally.",dim);
+        center(1310,44,"Cross   Resume       Square   Start fresh       Circle   Cancel",white);
+    }
+    if(hub::home().open) {
+        auto& h=hub::home();
+        auto& db=nblib::library();
+        Fonts::AddRoundedRect''')
 Path("/tmp/home_filter.inc").write_text(s[s.index("int App::PositionOf("):s.index("void App::Sound(")])
 app.write_text(s)
 boot=fe.parent/"coreorbis/main-boot.cpp"
-s='#include "../frontend/hub.h"\n'+boot.read_text()
+s='#include "../frontend/nb_state.h"\n#include "../frontend/hub.h"\n'+boot.read_text()
 edit('nblib::session().start(s_game_path);','''if(!hub::resume.empty() && hub::resume==s_game_path) {
     hub::resume.clear();
     const auto serial=VMManager::GetDiscSerial();
@@ -76,7 +107,13 @@ edit('nblib::session().start(s_game_path);','''if(!hub::resume.empty() && hub::r
     int slot=serial.empty() || !crc?0:hub::latest([&](int i){
         return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);
     });
-    if(!slot) sys_notify("No matching save state. Starting normally.");
+    auto path=[&](int i){return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);};
+    const auto automatic=nbstate::automatic(path(1));
+    if(!serial.empty() && crc && nbstate::newer(automatic,slot?path(slot):std::string())) {
+        Error load_error;
+        if(VMManager::LoadState(automatic.c_str(),&load_error)) sys_notify("Resumed automatic save");
+        else sys_notify("Automatic save failed to load. Check manual slots.");
+    } else if(!slot) sys_notify("No matching save state. Starting normally.");
     else {
         Error load_error;
         if(!VMManager::LoadStateFromSlot(slot,false,&load_error))

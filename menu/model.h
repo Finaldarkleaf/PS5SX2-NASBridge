@@ -9,6 +9,7 @@
 namespace nb {
 inline constexpr int width=1536,height=900;
 struct Image { unsigned w=0,h=0; std::vector<uint32_t> pixels; };
+inline std::atomic<int> corner{0},scale{1},shortcut{0},autosave{1};
 inline std::atomic<unsigned> fps{0};
 inline std::string gameTitle;
 using Pixels=std::vector<uint32_t>;
@@ -29,10 +30,12 @@ struct Pad {
     unsigned last=0;
     bool block=false;
     bool poll(unsigned b,int trigger,long long now) {
-        const bool held=(b&64) && (trigger>128 || (b&256));
+        const int combo=shortcut.load();
+        const bool held=combo==1?(b&16) && (trigger>128 || (b&256)):combo==2?(b&0x100000) && (b&1024):
+            ((b&64) && (trigger>128 || (b&256)));
         if(!held) since=-1;
         if(block) {
-            if(!(b&0xfff8) && trigger<64) block=false;
+            if(!(b&0x10fffe) && trigger<64) block=false;
             last=b;
             return true;
         }

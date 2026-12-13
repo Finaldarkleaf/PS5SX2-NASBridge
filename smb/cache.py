@@ -56,4 +56,17 @@ insert(chr(9)*2+'const size_t left = n - done;', '''        if(smb) {
         }''')
 insert(chr(9)*2+'if (f.window.size() < kMaxAhead)', '''        if(seek) { f.remember(); seek=false; }''')
 insert(chr(9)+'f.last_end = off + done;', '''    if(smb && done==n && before==f.fetches) ++smbDataHits;''')
+src='#include <chrono>\n'+src
+insert('struct SmbClient {','''static std::atomic<uint64_t> nbWireBytes{},nbWireUs{},nbWireCalls{};
+extern "C" uint64_t nb_wire(int field) {
+    return field==0?nbWireBytes.load():field==1?nbWireUs.load():nbWireCalls.load();
+}''')
+line='int rc=smb2_pread(f.owner->ctx,f.remote,dst,std::min<size_t>(count,limit),off);'
+assert src.count(line)==1
+src=src.replace(line,'''auto started=std::chrono::steady_clock::now();
+        '''+line+'''
+        if(rc>0) {
+            nbWireUs+=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count();
+            nbWireBytes+=rc;++nbWireCalls;
+        }''')
 path.write_text(src)

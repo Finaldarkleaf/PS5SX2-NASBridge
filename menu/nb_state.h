@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <cstdio>
+#include <string>
+#include <sys/stat.h>
+#include <dirent.h>
+namespace nbstate {
+inline bool prompt=false;
+inline std::string automatic(const std::string& slotOne) {
+    if(!slotOne.ends_with(".01.p2s")) return {};
+    return slotOne.substr(0,slotOne.size()-7)+".nb-auto.p2s";
+}
+inline bool valid(const std::string& file,struct stat& st) {
+    return !file.empty() && !stat(file.c_str(),&st) && S_ISREG(st.st_mode) && st.st_size>0;
+}
+inline bool exists(const std::string& dir,const std::string& serial) {
+    if(serial.empty() || serial.find('/')!=std::string::npos) return false;
+    DIR* d=opendir(dir.c_str());
+    if(!d) return false;
+    const auto prefix=serial+" (";
+    bool found=false;
+    while(auto* e=readdir(d)) {
+        std::string name=e->d_name;
+        if(!name.starts_with(prefix) || name.size()<prefix.size()+15 ||
+            name.find_first_not_of("0123456789ABCDEF",prefix.size())!=prefix.size()+8) continue;
+        auto tail=name.substr(prefix.size()+8);
+        if(tail!=").nb-auto.p2s" && !(tail.size()==8 && tail.ends_with(".p2s") &&
+            tail.substr(0,2)==")." && tail.substr(2,2)>="01" && tail.substr(2,2)<="10" &&
+            tail[3]>='0' && tail[3]<='9')) continue;
+        struct stat st{};
+        if(valid(dir+"/"+name,st)) {found=true;break;}
+    }
+    closedir(d);
+    return found;
+}
+template<class Write> bool replace(const std::string& dest,Write write) {
+    if(!dest.ends_with(".nb-auto.p2s")) return false;
+    const auto tmp=dest+".pending";
+    std::remove(tmp.c_str());
+    struct stat st{};
+    if(write(tmp) && valid(tmp,st) && !std::rename(tmp.c_str(),dest.c_str())) return true;
+    std::remove(tmp.c_str());
+    return false;
+}
+inline bool newer(const std::string& a,const std::string& b) {
+    struct stat x{},y{};
+    return valid(a,x) && (!valid(b,y) || x.st_mtim.tv_sec>y.st_mtim.tv_sec ||
+        (x.st_mtim.tv_sec==y.st_mtim.tv_sec && x.st_mtim.tv_nsec>=y.st_mtim.tv_nsec));
+}
+}

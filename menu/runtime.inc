@@ -33,6 +33,7 @@ static nb::Image NbCover(const fe::GameInfo& game,fe::Fonts& font) {
     return out;
 }
 
+extern "C" uint64_t nb_wire(int);
 extern "C" unsigned nb_smb_counter(int);
 extern "C" uint64_t nb_smb_data_count(int);
 static bool nb_paused;
@@ -82,14 +83,14 @@ static void NbLoop()
     std::vector<Page> pages;
     auto build=[&]{
         sheet.Open(paths,global?nullptr:&game);
-        pages={{"Game",{}},{"State slots UTC",{}},{"Audio",{}},{"NASBridge",{}}};
+        pages={{"Game",{}},{"State slots UTC",{}},{"Audio",{}},{"NASBridge",{}},{"Gameplay",{}}};
         for(int tab:{fe::kTabSettings,fe::kTabControls}) {
             sheet.SetTab(tab);
             std::string group;
             for(auto r:sheet.rows()) {
                 if(r.kind==Kind::Header) {group=r.label;continue;}
                 if(r.kind!=Kind::Option && r.kind!=Kind::Patch && r.kind!=Kind::Cheat) continue;
-                if(pages.size()==4 || pages.back().name!=group || pages.back().tab!=tab)
+                if(pages.size()==5 || pages.back().name!=group || pages.back().tab!=tab)
                     pages.push_back({group,{},tab});
                 pages.back().rows.push_back(r);
             }
@@ -106,6 +107,17 @@ static void NbLoop()
         strftime(out,sizeof(out),"%Y-%m-%d %H:%M",&tm);
         return out;
     };
+    const char* profileNames[]={"Performance  2x","Balanced  4x","Quality  6x"};
+    const char* corners[]={"Top right","Top left","Bottom right","Bottom left"};
+    const char* modes[]={"Off","FPS","FPS + load"};
+    const char* combos[]={"L2 + Down","L2 + Up","L1 + Touchpad"};
+    auto saveOption=[&](std::string key,int value) {
+        auto s=std::to_string(value);
+        bool ok=sheet.OwnValue(key)==s || sheet.SetOwn(key,s,"NASBridge");
+        if(ok) dirty=true;
+        return ok;
+    };
+    auto canAuto=[&]{return !game.serial.empty() && VMManager::GetDiscCRC()!=0;};
     int page=0,row=0,confirm=0,request=0;
     std::string msg;
     nb::painted=false;
@@ -139,7 +151,7 @@ static void NbLoop()
         if(page==0) {
             add(0,"Resume");add(1,"Fast forward","Toggle");
             add(2,"Next disc");add(3,"Next screen filter");
-            add(4,"Restart game");add(5,"Back to shelf");
+            add(4,"Restart game");add(5,"Back to shelf",canAuto() && nb::autosave?"Auto-save":"");
             if(!game.stem.empty()) add(6,"Edit settings for",global?"All games":"This game");
             f.hint="Cross  select     R1  state slots";
         } else if(page==1) {
@@ -167,6 +179,27 @@ static void NbLoop()
             const auto hits=nb_smb_data_count(1),reads=nb_smb_data_count(0);
             add(8,"SMB reads from cache",reads?std::to_string(hits*100/reads)+"%":"No reads");
             f.hint="SMB and NFS totals     Cross  refresh";
+            const auto us=nb_wire(1),calls=nb_wire(2);
+            if(us && calls) {
+                char report[128];
+                std::snprintf(report,sizeof(report),"SMB averages     %.1f MiB/s during reads     %.2f ms per read",
+                    double(nb_wire(0))*1000000.0/(1048576.0*us),double(us)/(1000.0*calls));
+                f.status=report;
+            }
+        } else if(page==4) {
+            auto res=sheet.OwnValue("upscale_multiplier");
+            add(0,"Save on return",nb::autosave?"On":"Off");
+            add(1,"Resolution profile",res=="2"?profileNames[0]:res=="4"?profileNames[1]:res=="6"?profileNames[2]:"Custom / inherited");
+            add(2,"Info box",g_orbis_overlay_mode<0?"Default":modes[g_orbis_overlay_mode.load()]);
+            add(3,"Box position",corners[nb::corner.load()]);
+            add(4,"Box size",std::to_string(75+25*nb::scale.load())+"%");
+            add(5,"FPS graph",g_orbis_fps_graph?"On":"Off");
+            add(6,"Quick Settings shortcut",combos[nb::shortcut.load()]);
+            add(7,"Game shortcuts","Configure");
+            f.hint="Left / Right   Change      Cross   Select";
+            if(msg.empty()) f.status=row==0?"Separate automatic save. Manual slots stay untouched.":
+                row==1?"Changes internal resolution only. Relaunch if needed.":
+                row==6?"Hold for two seconds. Avoid overlapping game shortcuts.":"Changes apply on resume";
         } else {
             sheet.SetTab(p.tab);
             for(int i=base;i<int(p.rows.size()) && i<base+9;i++)
@@ -195,7 +228,7 @@ static void NbLoop()
         }
         int armed=confirm;
         confirm=0;msg.clear();
-        int count=page==0?(game.stem.empty()?6:7):page==1?10:page<4?1:int(pages[page].rows.size());
+        int count=page==0?(game.stem.empty()?6:7):page==1?10:page<4?1:page==4?8:int(pages[page].rows.size());
         if(k==1024 || k==2048) {
             page=nb::wrap(page+(k==1024?-1:1),int(pages.size()));row=0;
         } else if(k==16 || k==64) row=nb::wrap(row+(k==16?-1:1),count);
@@ -205,8 +238,22 @@ static void NbLoop()
             if(row==3) { ++g_orbis_filter_cycle;break; }
             if(row==6) { global=!global;build(); }
             else if(!armed) {
-                confirm=1;msg=row==4?"Cross again to restart":"Cross again to leave game";
-            } else if(row==5) {request=3;break;}
+                confirm=1;msg=row==4?"Cross again to restart":canAuto() && nb::autosave?"Cross again to save and leave":"Cross again to leave without saving";
+            } else if(row==5) {
+                if(canAuto() && nb::autosave) {
+                    msg="Saving game...";draw();
+                    bool ok=nbstate::replace(nbstate::automatic(slotPath(1)),[](const std::string& tmp) {
+                        bool failed=false;
+                        VMManager::SaveState(tmp.c_str(),false,false,[&](const std::string&){failed=true;});
+                        return !failed;
+                    });
+                    if(!ok) {
+                        msg="Save failed. Retry or turn off Save on return in Gameplay.";
+                        draw();continue;
+                    }
+                }
+                request=3;break;
+            }
             else if(VMManager::RequestReset()) break;
             else msg="Reset cancelled";
         } else if(page==1 && (k==0x4000 || k==0x8000)) {
@@ -229,7 +276,38 @@ static void NbLoop()
             else msg="Load failed";
         } else if(page==2 && (k==32 || k==128 || k==4096)) {
             SPU2::SetOutputVolume(k==4096?100:std::clamp(int(SPU2::GetOutputVolume())+(k==32?5:-5),0,100));
-        } else if(page>=4 && (k==32 || k==128 || k==4096 || k==0x4000)) {
+        } else if(page==4 && (k==32 || k==128 || k==0x4000)) {
+            int step=k==128?-1:1;
+            bool ok=true;
+            if(row==7) {
+                bool found=false;
+                for(int j=5;j<int(pages.size()) && !found;++j)
+                    for(int i=0;i<int(pages[j].rows.size());++i) {
+                        auto def=pages[j].rows[i].def;
+                        if(def && def->key=="PS5SX2/SaveButton1") {
+                            page=j;row=i;found=true;break;
+                        }
+                    }
+                if(!found) msg="Open Controls from the shelf";
+            } else if(row==1) {
+                auto res=sheet.OwnValue("upscale_multiplier");
+                int cur=res=="2"?0:res=="4"?1:res=="6"?2:1-step;
+                ok=saveOption("upscale_multiplier",2+2*nb::wrap(cur+step,3));
+            } else {
+                auto adjust=[&](const char* key,std::atomic<int>& setting,int choices) {
+                    int next=nb::wrap(setting.load()+step,choices);
+                    ok=saveOption(key,next);
+                    if(ok) setting=next;
+                };
+                if(row==0) adjust("PS5SX2/NBAuto",nb::autosave,2);
+                if(row==2) adjust("PS5SX2/Overlay",g_orbis_overlay_mode,3);
+                if(row==3) adjust("PS5SX2/NBCorner",nb::corner,4);
+                if(row==4) adjust("PS5SX2/NBSize",nb::scale,4);
+                if(row==5) adjust("PS5SX2/FpsGraph",g_orbis_fps_graph,2);
+                if(row==6) adjust("PS5SX2/NBShortcut",nb::shortcut,3);
+            }
+            if(!ok) msg="Could not save setting";
+        } else if(page>=5 && (k==32 || k==128 || k==4096 || k==0x4000)) {
             auto r=pages[page].rows[row];
             bool ok=k==4096?sheet.Reset(r):sheet.Step(r,k==128?-1:1);
             dirty|=ok;

@@ -37,6 +37,15 @@ b=b.replace("int main()",Path("menu/runtime.inc").read_text()+"\nint main()")
 marker="      if (st == VMState::Running)"
 assert b.count(marker)==1
 b=b.replace(marker,"      if (nb_paused && st==VMState::Paused) { NbLoop(); continue; }\n"+marker)
+b=b.replace("  s32 overlay = -1;",'''  auto nbPref=[&](const char* key,int def,int max) {
+    s32 value=def;
+    return si.GetIntValue("PS5SX2",key,&value) && value>=0 && value<=max?int(value):def;
+  };
+  nb::corner=nbPref("NBCorner",0,3);
+  nb::scale=nbPref("NBSize",1,3);
+  nb::shortcut=nbPref("NBShortcut",0,2);
+  nb::autosave=nbPref("NBAuto",1,1);
+  s32 overlay = -1;''')
 boot.write_text(b)
 stub=root/"tests/ctest/core/StubHost.cpp"
 raw=stub.read_text()
@@ -47,6 +56,19 @@ g='#include "NBMenu.h"\n'+gs.read_text()
 marker = "static void OrbisDrawPanels()"
 assert g.count(marker)==1
 g=g.replace(marker,Path("menu/panel.inc").read_text()+"\n"+marker)
+start=g.index("const float x1 = ww - 20.0f, x0 = x1 - static_cast<float>(s_box_w);")
+end=g.index("g_gs_device->PresentRect(s_tex",start)
+g=g[:start]+'''const int corner=nb::corner.load();
+    const float factor=0.75f+0.25f*nb::scale.load();
+    const float bw=s_box_w*factor,bh=s_box_h*factor;
+    const float x0=(corner&1)?20.0f:ww-20.0f-bw,x1=x0+bw;
+#ifdef ORBIS_VULKAN
+    const bool bottom=corner>=2;
+#else
+    const bool bottom=corner<2;
+#endif
+    const float y0=bottom?wh-40.0f-bh:40.0f,y1=y0+bh;
+    '''+g[end:]
 at=g.index("EndPresentFrame();",g.index("void GSRenderer::PresentCurrentFrame()"))
 gs.write_text(g[:at]+"DrawNasBridgeSettings();\n\t\t\t"+g[at:])
 
