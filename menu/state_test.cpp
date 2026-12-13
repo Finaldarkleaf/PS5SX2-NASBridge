@@ -45,5 +45,18 @@ int main() {
         assert(pad.poll(b,255,10) && !nb::active);
         assert(pad.poll(b,255,2010) && nb::active);
     }
+    nbstate::ResumeGate gate;
+    using G=nbstate::ResumeGate;
+    assert(gate.tick(false,true)==G::Wait);
+    gate.armed=true;
+    for(int i=0;i<89;i++) assert(gate.tick(false,true)==G::Wait);
+    assert(gate.tick(false,false)==G::Wait);
+    for(int i=0;i<89;i++) assert(gate.tick(false,true)==G::Wait);
+    assert(gate.tick(false,true)==G::Pause);
+    assert(gate.tick(false,true)==G::Wait && !gate.armed);
+    gate={true};assert(gate.tick(true,true)==G::Cancel && !gate.armed);
+    gate={true};for(int i=0;i<1799;i++) assert(gate.tick(false,false)==G::Wait);
+    assert(gate.tick(false,false)==G::Timeout && !gate.armed);
+    puts("Resume verified: startup delay, interrupted boot, single restore, user cancellation, timeout");
     puts("Autosave verified: separate files, failed writes, timestamps, both folder layouts, direct lookup, stale hint, shortcuts");
 }

@@ -35,6 +35,57 @@ static nb::Image NbCover(const fe::GameInfo& game,fe::Fonts& font) {
 
 extern "C" unsigned nb_smb_counter(int);
 extern "C" uint64_t nb_smb_data_count(int);
+static std::string resumeSerial;
+static unsigned resumeCRC;
+void NbResumeTick(bool userAction) {
+    auto& gate=nbstate::gate;
+    if(!gate.armed) return;
+    using Gate=nbstate::ResumeGate;
+    const bool running=VMManager::GetState()==VMState::Running;
+    const auto result=gate.tick(userAction || nb::active,
+        running && VMManager::Internal::HasBootedELF() && VMManager::GetDiscCRC()!=0);
+    if(result==Gate::Wait) return;
+    if(result!=Gate::Pause) {
+        sys_notify(result==Gate::Timeout?"Resume timed out. Starting normally.":"Resume cancelled by input.");
+        return;
+    }
+    resumeSerial=VMManager::GetDiscSerial();
+    resumeCRC=VMManager::GetDiscCRC();
+    VMManager::SetPaused(true);
+    nbstate::restoring=VMManager::GetState()==VMState::Paused;
+}
+static void NbRestorePaused() {
+    nbstate::restoring=false;
+    nbstate::protect=true;
+    const auto serial=VMManager::GetDiscSerial();
+    const auto crc=VMManager::GetDiscCRC();
+    if(serial!=resumeSerial || crc!=resumeCRC) {
+        sys_notify("Disc changed. Resume cancelled.");
+        VMManager::SetPaused(false);
+        return;
+    }
+    int slot=serial.empty() || !crc?0:hub::latest([&](int i){
+        return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);
+    });
+    auto path=[&](int i){return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);};
+    const auto automatic=nbstate::automatic(path(1));
+    sys_notify("Loading saved state...");
+    if(!serial.empty() && crc && nbstate::newer(automatic,slot?path(slot):std::string())) {
+        Error load_error;
+        if(VMManager::LoadState(automatic.c_str(),&load_error)) sys_notify("Resumed automatic save");
+        else {
+            printf("[resume] auto failed: %s\n",load_error.GetDescription().c_str());
+            sys_notify("Automatic save failed to load. Check manual slots.");
+        }
+    } else if(!slot) sys_notify("No matching save state. Starting normally.");
+    else {
+        Error load_error;
+        if(!VMManager::LoadStateFromSlot(slot,false,&load_error))
+            sys_notify("Could not load save state. Check Quick Settings.");
+        else sys_notify(("Continuing from slot "+std::to_string(slot)).c_str());
+    }
+    if (VMManager::GetState()==VMState::Paused) { VMManager::SetPaused(false); }
+}
 static bool nb_paused;
 void NbPauseCpu()
 {
@@ -152,7 +203,7 @@ static void NbLoop()
             add(2,"Next disc");add(3,"Next screen filter");
             add(4,"Restart game");add(5,"Back to shelf",canAuto() && nb::autosave?"Auto-save":"");
             if(!game.stem.empty()) add(6,"Edit settings for",global?"All games":"This game");
-            f.hint="Cross  select     R1  state slots";
+            f.hint=row==5?"Cross   Leave     Square   Leave without saving":"Cross  select     R1  state slots";
         } else if(page==1) {
             for(int i=0;i<10;i++) if(i>=base && i<base+9)
                 add(i,"Slot "+std::to_string(i+1),stamp(i+1));
@@ -224,13 +275,17 @@ static void NbLoop()
         if(k==1024 || k==2048) {
             page=nb::wrap(page+(k==1024?-1:1),int(pages.size()));row=0;
         } else if(k==16 || k==64) row=nb::wrap(row+(k==16?-1:1),count);
+        else if(page==0 && row==5 && k==0x8000) {
+            if(armed==0x8000) {request=3;break;}
+            confirm=0x8000;msg="Square again to leave without saving";
+        }
         else if(page==0 && k==0x4000) {
             if(row==0) break;
             if(row==1 || row==2) { request=row==1?4:6;break; }
             if(row==3) { ++g_orbis_filter_cycle;break; }
             if(row==6) { global=!global;build(); }
-            else if(!armed) {
-                confirm=1;msg=row==4?"Cross again to restart":canAuto() && nb::autosave?"Cross again to save and leave":"Cross again to leave without saving";
+            else if(armed!=1) {
+                confirm=1;msg=row==4?"Cross again to restart":canAuto() && nb::autosave?(nbstate::protect?"Cross again to replace auto-save and leave":"Cross again to save and leave"):"Cross again to leave without saving";
             } else if(row==5) {
                 if(canAuto() && nb::autosave) {
                     msg="Saving game...";draw();

@@ -36,7 +36,7 @@ assert b.count("int main()")==1
 b=b.replace("int main()",Path("menu/runtime.inc").read_text()+"\nint main()")
 marker="      if (st == VMState::Running)"
 assert b.count(marker)==1
-b=b.replace(marker,"      if (nb_paused && st==VMState::Paused) { NbLoop(); continue; }\n"+marker)
+b=b.replace(marker,"      if (nbstate::restoring && st==VMState::Paused) { NbRestorePaused(); continue; }\n      if (nb_paused && st==VMState::Paused) { NbLoop(); continue; }\n"+marker)
 b=b.replace("  s32 overlay = -1;",'''  auto nbPref=[&](const char* key,int def,int max) {
     s32 value=def;
     return si.GetIntValue("PS5SX2",key,&value) && value>=0 && value<=max?int(value):def;
@@ -51,7 +51,10 @@ stub=root/"tests/ctest/core/StubHost.cpp"
 raw=stub.read_text()
 marker="else if (req == 3)"
 assert raw.count(marker)==1
-stub.write_text("void NbPauseCpu();\n"+raw.replace(marker,"else if (req == 7) { ::NbPauseCpu(); }\n\t"+marker))
+poll='const int req = g_orbis_state_request.exchange(0, std::memory_order_acq_rel);'
+assert raw.count(poll)==1
+raw=raw.replace(poll,poll+'\n\t::NbResumeTick(req!=0);')
+stub.write_text("void NbResumeTick(bool);\nvoid NbPauseCpu();\n"+raw.replace(marker,"else if (req == 7) { ::NbPauseCpu(); }\n\t"+marker))
 g='#include "NBMenu.h"\n'+gs.read_text()
 marker = "static void OrbisDrawPanels()"
 assert g.count(marker)==1

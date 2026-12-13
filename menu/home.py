@@ -105,24 +105,8 @@ edit('EmuFolders::Savestates = OrbisDir("savestates");','''EmuFolders::Savestate
 edit('nblib::session().start(s_game_path);','''nbstate::launched=s_game_path;
   if(!hub::resume.empty() && hub::resume==s_game_path) {
     hub::resume.clear();
-    const auto serial=VMManager::GetDiscSerial();
-    const auto crc=VMManager::GetDiscCRC();
-    int slot=serial.empty() || !crc?0:hub::latest([&](int i){
-        return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);
-    });
-    auto path=[&](int i){return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);};
-    const auto automatic=nbstate::automatic(path(1));
-    if(!serial.empty() && crc && nbstate::newer(automatic,slot?path(slot):std::string())) {
-        Error load_error;
-        if(VMManager::LoadState(automatic.c_str(),&load_error)) sys_notify("Resumed automatic save");
-        else sys_notify("Automatic save failed to load. Check manual slots.");
-    } else if(!slot) sys_notify("No matching save state. Starting normally.");
-    else {
-        Error load_error;
-        if(!VMManager::LoadStateFromSlot(slot,false,&load_error))
-            sys_notify("Could not load save state. Check Quick Settings.");
-        else sys_notify(("Continuing from slot "+std::to_string(slot)).c_str());
-    }
+    nbstate::gate.armed=true;
+    sys_notify("Resume queued. Waiting for game startup.");
   }
   nblib::session().start(s_game_path);''')
 boot.write_text(s)

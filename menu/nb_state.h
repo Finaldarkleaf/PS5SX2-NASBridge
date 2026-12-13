@@ -6,6 +6,23 @@
 #include <dirent.h>
 namespace nbstate {
 inline bool prompt=false;
+// Only accessed by the main (EE) thread. Never restore from inside an event callback.
+struct ResumeGate {
+    enum Action { Wait,Pause,Cancel,Timeout };
+    bool armed=false;
+    unsigned ticks=0,ready=0;
+    Action tick(bool userAction,bool booted) {
+        if(!armed) return Wait;
+        if(userAction) {armed=false;return Cancel;}
+        if(++ticks>=1800) {armed=false;return Timeout;}
+        ready=booted?ready+1:0;
+        if(ready<90) return Wait;
+        armed=false;return Pause;
+    }
+};
+inline ResumeGate gate;
+inline bool restoring=false;
+inline bool protect=false;
 inline std::string directory;
 inline std::string launched;
 inline std::string recordPath() {return directory+"/nasbridge-last-auto.txt";}
