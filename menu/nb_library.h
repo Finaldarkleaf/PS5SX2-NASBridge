@@ -37,7 +37,8 @@ template<class Games> int jump(const Games& games,int pos,int direction) {
     return pos;
 }
 struct Library {
-    int view=All;
+    int view=All, density=1;
+    bool grid=false;
     std::string file="/data/PCSX2/nasbridge-library.dat", source;
     std::unordered_map<std::string,Stat> records;
     bool loaded=false,locked=false;
@@ -58,6 +59,13 @@ struct Library {
         if(stat(file.c_str(),&st)!=0) {locked=errno!=ENOENT;return;}
         if(!nbindex::load(file,data)) {locked=true;return;}
         for(const auto& [key,value]:data) {
+            if(key=="layout") {
+                if(value.size()==5 && value[0]>='0' && value[0]<='5') {
+                    grid=value[0]>='3';
+                    density=(value[0]-'0')%3;
+                }
+                continue;
+            }
             if(key=="view") {
                 if(value.size()==1 && value[0]>='0' && value[0]<'0'+Count) view=value[0]-'0';
                 continue;
@@ -72,6 +80,7 @@ struct Library {
     bool save() const {
         if(locked) return false;
         nbindex::Map data;
+        data["layout"]=std::to_string(density+(grid?3:0))+" 0 0";
         data["view"]=std::to_string(view);
         for(const auto& [key,s]:records)
             if(s.order || s.favourite)

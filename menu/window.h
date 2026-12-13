@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <vector>
+#include <string>
 #include <mutex>
 #include <algorithm>
 namespace shelfcache {
 inline constexpr int radius=20;
 inline std::mutex guard;
+inline int refresh=-1, report=-1;
+inline std::string status;
+inline void queue(int i) {
+    std::lock_guard lock(guard);
+    if(refresh<0) {refresh=report=i;status="Refreshing cover...";}
+}
+inline std::string message(int i) {
+    std::lock_guard lock(guard);
+    return report==i?status:refresh>=0?"Another refresh is running":"";
+}
 inline std::vector<int> order;
 inline std::vector<unsigned> stages;
 inline std::vector<int> near(const std::vector<int>& ids,int selected,int scroll) {

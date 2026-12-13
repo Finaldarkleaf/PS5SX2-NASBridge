@@ -1,7 +1,8 @@
     const int total=int(m_slots.size()+m_shelved.size());
     std::vector<int> wanted;
-    if(total>100) {
-        wanted=shelfcache::near(m_index,m_selected,int(m_scroll));
+    if(total>0) {
+        auto& prefs=nblib::library();
+        wanted=prefs.grid?gridui::Page(prefs.density,m_selected).visible(m_index,m_selected):shelfcache::near(m_index,m_selected,int(m_scroll));
         shelfcache::request(wanted,total);
         auto retire=[&](Slot& slot,int index) {
             if(!slot.placeholder && !slot.cover && !slot.spine) return;

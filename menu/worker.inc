@@ -1,4 +1,4 @@
-    if(n>100) {
+    if(n>0) {
         // The UI publishes original game IDs, including jumps across hidden titles.
         // Only the worker decodes images. Never block the UI on disk or network I/O.
         CoverFinder local(m_cfg.manual_dir,m_cfg.cache_dir);
@@ -6,18 +6,44 @@
         while(!m_stop) {
             unsigned stage=0;
             int i=-1;
+            bool manual=false;
             {
                 std::lock_guard lock(m_mutex);
                 if(m_results.size()<8) {
                     std::lock_guard plan(shelfcache::guard);
                     i=shelfcache::pick(stage);
+                    if(shelfcache::refresh>=0 && shelfcache::refresh<n &&
+                        shelfcache::stages[shelfcache::refresh]!=0) {
+                        i=shelfcache::refresh;
+                        stage=shelfcache::stages[i];
+                        manual=true;
+                    } else if(shelfcache::refresh>=0 &&
+                        std::find(shelfcache::order.begin(),shelfcache::order.end(),shelfcache::refresh)==shelfcache::order.end())
+                        shelfcache::refresh=-1;
                 }
             }
             if(i<0) {usleep(5000);continue;}
             CoverImage front,spine;
             bool ready=true;
             unsigned next=stage+1;
-            if(stage==0) {
+            std::string result;
+            if(manual) {
+                CoverFinder fresh(m_cfg.manual_dir,m_cfg.cache_dir);
+                bool upgrade=false;
+                ready=FindLocalCover(fresh,i,front,upgrade);
+                if(ready && !std::strcmp(front.source,"manual")) result="Custom artwork loaded";
+                else if(m_games[i].serial.empty()) result="No serial for online lookup";
+                else if(!m_cfg.allow_download || !m_download || m_cfg.url_template.empty()) result="Downloads disabled";
+                else {
+                    m_offline=false;
+                    CoverImage image;
+                    if(DownloadCover(i,image)) {
+                        front=std::move(image);ready=true;result="Cover updated";
+                    } else result="Download failed. Existing artwork kept";
+                }
+                next=3;
+                front.kind=CoverImage::Cover;
+            } else if(stage==0) {
                 PaintSpine(*m_fonts,m_games[i],spine);
                 PaintPlaceholder(*m_fonts,m_games[i],front);
                 spine.game=i;
@@ -35,6 +61,11 @@
             front.game=i;
             std::lock_guard lock(m_mutex);
             std::lock_guard plan(shelfcache::guard);
+            m_busy=false;
+            if(manual) {
+                shelfcache::status=result;
+                shelfcache::refresh=-1;
+            }
             if(std::find(shelfcache::order.begin(),shelfcache::order.end(),i)==shelfcache::order.end()
                 || shelfcache::stages[i]!=stage) continue;
             shelfcache::stages[i]=next;
