@@ -51,6 +51,12 @@ jobs:
             filtered+=("$flag")
           done
           clang++-18 -std=c++20 -O1 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -DORBIS_NFS_WRAP_DIRS -DSMB_CONFIG='"test.ini"' \
+            -I"$coreorbis/include-orbis" -I"$nfs/include" -Iclient/include -c "$coreorbis/orbis-shims/OrbisNfs.cpp" -o baseline.o
+          objcopy "${args[@]}" baseline.o
+          clang++-18 -std=c++20 -O1 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -I"$coreorbis/include-orbis" -DBASELINE smb/test.cpp baseline.o \
+            "${objs[@]}" "${filtered[@]}" -ldl build/lib/libsmb2.a -lpthread -o test-baseline
+          python3 smb/cache.py
+          clang++-18 -std=c++20 -O1 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -DORBIS_NFS_WRAP_DIRS -DSMB_CONFIG='"test.ini"' \
             -I"$coreorbis/include-orbis" -I"$nfs/include" -Iclient/include -c "$coreorbis/orbis-shims/OrbisNfs.cpp" -o network.o
           objcopy "${args[@]}" network.o
           clang++-18 -std=c++20 -O1 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -I"$coreorbis/include-orbis" smb/test.cpp network.o \
@@ -86,6 +92,8 @@ jobs:
           sudo ss -lntp | grep ':1445'
           for v in 2 3; do
             printf 'server=127.0.0.1:1445\nshare=Games\nfolder=PS2\nusername=%s\npassword=%s\nversion=%s\n' "$(id -un)" "$pass" "$v" > test.ini
+            timeout 45 ./test-baseline bench
+            timeout 45 ./test-stream bench
             timeout 45 ./test-stream "$v"
           done
           timeout 45 ./test-stream recover

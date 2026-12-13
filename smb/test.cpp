@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "OrbisNfs.h"
 #include <cassert>
+#include <cstdint>
+extern "C" uint64_t nb_smb_data_count(int);
 #include <cstdlib>
 #include <csignal>
 extern "C" unsigned nb_smb_counter(int);
@@ -47,6 +49,45 @@ int main(int argc, char** argv) {
         return 0;
     }
     assert(shares.front().mounted);
+    if (!strcmp(argv[1],"bench")) {
+        for (auto path:{"/nfs/@smb/Disc 1.iso","/nfs/@smb/Disc 2.chd"}) {
+            auto fd=open(path,O_RDONLY);
+            assert(fd>=0);
+            unsigned char buf[2048];
+            auto verify=[&](long long off) {
+                assert(pread(fd,buf,sizeof(buf),off)==sizeof(buf));
+                for(size_t j=0;j<sizeof(buf);++j) {
+                    auto pos=off+j;
+                    assert(buf[j]==(pos<200800?pos%251:0));
+                }
+            };
+            auto start=OrbisNfs::GetStats();
+            for(int j=0;j<64;j++) verify((j%4)*65536LL);
+            auto end=OrbisNfs::GetStats();
+            fprintf(stderr,"Seek trace %s: %llu RPCs, %llu bytes\n",path,
+                (unsigned long long)(end.rpcs-start.rpcs),(unsigned long long)(end.bytes-start.bytes));
+#ifdef BASELINE
+            assert(end.rpcs-start.rpcs==64);
+#else
+            assert(end.rpcs-start.rpcs==4);
+            assert(nb_smb_data_count(1)>=60);
+#endif
+            verify(65536-511);
+            for(int j=0;j<10;j++) verify((j*70157)%300000);
+            verify(0x100000000LL-4096);
+            assert(close(fd)==0);
+            fd=open(path,O_RDONLY);
+            assert(fd>=0);
+            start=OrbisNfs::GetStats();
+            for(int j=0;j<1024;j++) verify(j*2048LL);
+            end=OrbisNfs::GetStats();
+            fprintf(stderr,"Sequential trace %s: %llu RPCs, %llu bytes\n",path,
+                (unsigned long long)(end.rpcs-start.rpcs),(unsigned long long)(end.bytes-start.bytes));
+            assert(end.rpcs-start.rpcs<=8);
+            assert(close(fd)==0);
+        }
+        return 0;
+    }
     if (!strcmp(argv[1],"recover")) {
         std::string status=nb_smb_probe(true);
         for(int i=0;i<120 && status.starts_with("Testing");i++) { usleep(100000);status=nb_smb_probe(false); }
@@ -65,6 +106,7 @@ int main(int argc, char** argv) {
         assert(system("touch '/tmp/discs/PS2/Disc 1.iso' && sudo systemctl reset-failed smbd && sudo systemctl restart smbd && sleep 1")==0);
         assert(fseeko(iso,0,SEEK_SET)==0 && fread(b,1,4,iso)==0);
         assert(nb_smb_counter(2)>0);
+        assert(fseeko(iso,0x100000021LL,SEEK_SET)==0 && fread(b,1,4,iso)==0);
         fclose(iso);fclose(chd);
         fprintf(stderr,"Verified probe, recovery on two handles and changed-image refusal\n");
         return 0;

@@ -5,6 +5,7 @@
 #include <ctime>
 
 extern "C" unsigned nb_smb_counter(int);
+extern "C" uint64_t nb_smb_data_count(int);
 static bool nb_paused;
 void NbPauseCpu()
 {
@@ -97,7 +98,7 @@ static void NbLoop()
             auto s=OrbisNfs::GetStats();
             add(0,"MiB read",std::to_string(s.bytes>>20));
             add(1,"Reads",std::to_string(s.reads));
-            add(2,"Cache hits",std::to_string(s.cache_hits));
+            add(2,"Directory cache hits",std::to_string(s.cache_hits));
             add(3,"Opens",std::to_string(s.opens));
             add(4,"SMB reconnect tries",std::to_string(nb_smb_counter(0)));
             add(5,"SMB reads resumed",std::to_string(nb_smb_counter(1)));
@@ -106,6 +107,8 @@ static void NbLoop()
                 add(7,"SMB session",share.mounted?"Mounted":"Unavailable");
                 f.status=share.state;
             }
+            const auto hits=nb_smb_data_count(1),reads=nb_smb_data_count(0);
+            add(8,"SMB reads from cache",reads?std::to_string(hits*100/reads)+"%":"No reads");
             f.hint="SMB and NFS totals     Cross  refresh";
         } else {
             sheet.SetTab(p.tab);
