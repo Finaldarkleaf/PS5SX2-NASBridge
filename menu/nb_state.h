@@ -6,6 +6,8 @@
 #include <dirent.h>
 #include <cstring>
 #include <cerrno>
+#include <ctime>
+#include <unordered_map>
 namespace nbstate {
 inline bool prompt=false,manual=false,hasAuto=false,hasManual=false;
 inline bool choose(bool wantManual,bool automaticFound,bool manualFound) {
@@ -121,14 +123,76 @@ inline bool available(const std::string& image,const std::string& serial,bool au
     }
     return exists(directory,serial,autoOnly?1:0);
 }
+inline std::unordered_map<std::string,std::string> saves;
+inline std::string selected,stamp;
+inline bool skip=false;
+inline const char* flag="/data/PCSX2/nasbridge-auto-resume.flag";
+inline bool toggle() {
+    if(skip) {
+        if(std::remove(flag) && errno!=ENOENT) return false;
+    } else {
+        FILE* f=std::fopen(flag,"wb");
+        if(!f) return false;
+        bool ok=std::fputc('1',f)!=EOF;
+        if(std::fclose(f)||!ok) { std::remove(flag);return false; }
+    }
+    skip=!skip;return true;
+}
+inline void refresh() {
+    saves.clear();
+    struct stat st{};
+    skip=valid(flag,st);
+    for(auto dir:{directory,alternate()}) {
+        if(dir.empty()) continue;
+        DIR* d=opendir(dir.c_str());
+        if(!d) continue;
+        while(auto* e=readdir(d)) {
+            std::string name=e->d_name;
+            auto i=name.rfind(" (");
+            if(!i || i==std::string::npos || !name.ends_with(").nb-auto.p2s") ||
+               name.size()!=i+23 || name.find_first_not_of("0123456789abcdefABCDEF",i+2)!=i+10) continue;
+            auto file=dir+"/"+name;
+            if(!verify(file)) continue;
+            auto& old=saves[name.substr(0,i)];
+            struct stat prev{};
+            if(!valid(old,prev) || (valid(file,st) && st.st_mtime>prev.st_mtime)) old=file;
+        }
+        closedir(d);
+    }
+}
 inline bool inspect(const std::string& image,const std::string& serial) {
     manual=false;
     hasAuto=available(image,serial,true);
+    selected=saves.count(serial)?saves.at(serial):std::string();
+    stamp.clear();
+    struct stat st{};
+    if(valid(selected,st)) {
+        char date[48]={};struct tm utc{};
+        auto t=st.st_mtime;
+        if(gmtime_r(&t,&utc) && std::strftime(date,sizeof(date),"%Y-%m-%d   %H:%M UTC",&utc)) stamp=date;
+    }
     auto alt=alternate();
     if(!hasAuto && !alt.empty()) hasAuto=exists(alt,serial,1);
     report("Shelf lookup "+serial+" in "+directory+(hasAuto?" found auto-save":" no auto-save"));
     hasManual=exists(directory,serial,2);
     return hasAuto || hasManual;
+}
+// Keep the primary intact until both the backup and the new state are complete.
+inline bool backup(const std::string& dest) {
+    if(!verify(dest)) return true;
+    const auto tmp=dest+".bak.tmp";
+    FILE* src=std::fopen(dest.c_str(),"rb");
+    if(!src) return false;
+    FILE* dst=std::fopen(tmp.c_str(),"wb");
+    if(!dst) {std::fclose(src);return false;}
+    std::string buf(262144,0);
+    bool ok=true;
+    while(size_t n=std::fread(buf.data(),1,buf.size(),src))
+        if(std::fwrite(buf.data(),1,n,dst)!=n) {ok=false;break;}
+    if(std::ferror(src)) ok=false;
+    std::fclose(src);
+    if(std::fclose(dst)==0 && ok && verify(tmp) && !std::rename(tmp.c_str(),(dest+".bak").c_str())) return true;
+    std::remove(tmp.c_str());return false;
 }
 template<class Write> bool replace(const std::string& dest,Write write) {
     if(!dest.ends_with(".nb-auto.p2s")) return false;
@@ -136,6 +200,7 @@ template<class Write> bool replace(const std::string& dest,Write write) {
     std::remove(tmp.c_str());
     struct stat st{};
     if(write(tmp) && valid(tmp,st)) {
+        if(!backup(dest)) {report("Backup failed, primary preserved");std::remove(tmp.c_str());return false;}
         if(!std::rename(tmp.c_str(),dest.c_str())) return true;
         report("Rename failed errno "+std::to_string(errno));
     }

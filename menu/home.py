@@ -8,7 +8,7 @@ def edit(old,new):
     s=s.replace(old,new)
 (fe/"nb_state.h").write_bytes(Path("menu/nb_state.h").read_bytes())
 app=fe/"fe_app.cpp"
-s='#include "nb_state.h"\n#include "hub.h"\n'+app.read_text()
+s='#include <algorithm>\n#include "../coreorbis/include-orbis/NBMenu.h"\n#include "../coreorbis/include-orbis/NBPreview.h"\n#include "nb_state.h"\n#include "hub.h"\n'+app.read_text()
 a=s.index("std::vector<nblib::Stat> stats(all.size());")
 b=s.index("const std::vector<int> was",a)
 s=s[:a]+'''auto show=hub::home().prepare(all,library,keep,m_show_hidden);
@@ -24,7 +24,13 @@ edit('if(mode==Entry::Smb)', '''if(mode==Entry::Collection) {
         }
         if(mode==Entry::Smb)''')
 edit('else if(gridui::info)',Path("menu/home_input.inc").read_text().strip())
-edit('else if(in.cross && !m_prev.cross) shelfcache::queue', '''else if(in.square && !m_prev.square) {
+edit('else if(in.cross && !m_prev.cross) shelfcache::queue', '''else if(in.triangle && !m_prev.triangle) {
+            const auto& game=m_games[m_selected];
+            if(game.damaged.empty() && BiosReady() && nbstate::inspect(game.path,game.serial)) {
+                gridui::info=false;nbstate::prompt=true;resumeDirty=true;
+            } else Sound(Sfx::Edge,0);
+        }
+        else if(in.square && !m_prev.square) {
             gridui::info=false;hub::home().open=true;hub::home().page=0;hub::home().row=0;hub::home().note.clear();
         }
         else if(in.cross && !m_prev.cross) shelfcache::queue''')
@@ -38,11 +44,11 @@ edit('db.view=in.circle?', 'hub::home().active.clear();hub::home().added=false;i
 edit('nblib::names[db.view]', 'Fit(*m_fonts,hub::home().caption(hub::home().active.empty()?std::string(nblib::names[db.view]):hub::home().active),46*k,1100*k)')
 edit('nblib::library().view==nblib::All?Tr(Str::NoGames)', 'nblib::library().view==nblib::All && !hub::home().filtered() && hub::home().active.empty()?Tr(Str::NoGames)')
 edit('else if(nblib::library().view!=nblib::All) hint','else if(nblib::library().view!=nblib::All || hub::home().filtered() || !hub::home().active.empty()) hint')
-edit('Cross   Refresh cover        Circle   Close','Cross   Refresh     Square   Library     Circle   Close')
+edit('Cross   Refresh cover        Circle   Close','Cross  Refresh    Square  Library    Triangle  Resume    Circle  Close')
 edit('if(gridui::info && n)',Path("menu/home_draw.inc").read_text().strip())
 edit('int target=prefs.grid?', 'int target=(hub::home().sort!=0 || prefs.view==nblib::Recent || prefs.view==nblib::Most) && !prefs.grid ? std::clamp(m_selected+(in.down?10:-10),0,int(m_games.size())-1):prefs.grid?')
 edit('"Touchpad  Grid      Up / Down  A-Z      R3  Info"', '"Touchpad  Grid      R3  Info / Library"')
-edit('m_games = std::move(games);','hub::resume.clear();nbstate::manual=false;\n\tm_games = std::move(games);')
+edit('m_games = std::move(games);','hub::resume.clear();nbstate::manual=false;nbstate::refresh();\n\tm_games = std::move(games);')
 edit('line(1180,34,"CUSTOM ARTWORK",accent);','''auto& browser=hub::home();
         auto& meta=browser.details(item.serial);
         std::string spoken;
@@ -66,6 +72,35 @@ edit('auto show=hub::home().prepare(all,library,keep,m_show_hidden);','''auto& b
             if(it!=browser.versions.end()) for(int id:it->second) if(show[id]) libraryPreferred=id;
         }
     }''')
+edit('static Texture* waitingFront=nullptr;', '''static Texture* resumeTex=nullptr;
+static VkDescriptorSet resumeSet=VK_NULL_HANDLE;
+static bool resumeDirty=false;
+static Texture* waitingFront=nullptr;''')
+edit('m_renderer->FreeTextureSet(waitingSet);','''m_renderer->FreeTextureSet(resumeSet);
+    m_renderer->DestroyTexture(resumeTex);
+    resumeTex=nullptr;resumeSet=VK_NULL_HANDLE;resumeDirty=false;
+    m_renderer->FreeTextureSet(waitingSet);''')
+edit('if(!waitingSet && !m_slots.empty())','''if(resumeDirty) {
+        resumeDirty=false;
+        m_renderer->FreeTextureSet(resumeSet);
+        m_renderer->DestroyTexture(resumeTex);
+        resumeTex=nullptr;resumeSet=VK_NULL_HANDLE;
+        nb::Image shot;
+        if(nbstate::hasAuto && nb::preview(nbstate::selected,shot,false)) {
+            resumeTex=m_renderer->CreateTexture(shot.w,shot.h,VK_FORMAT_R8G8B8A8_UNORM,shot.pixels.data());
+            if(resumeTex) resumeSet=m_renderer->AllocTextureSet(resumeTex,resumeTex,resumeTex);
+        }
+    }
+    if(!waitingSet && !m_slots.empty())''')
+edit('auto set=m_slots[index].set?', 'auto set=index<0?resumeSet:m_slots[index].set?')
+edit('auto sprite=[&](int index,','''auto badge=[&](int id,float x,float y,float size) {
+        if(!nbstate::saves.count(m_games[id].serial)) return;
+        Fonts::AddRoundedRect(ui,x-size*3,y-size,size*6,size*1.7f,size*.65f,Rgba(.11f,.09f,.25f,.96f));
+        m_fonts->AddText(ui,"Resume",x,y,size,white,0.35f,Fonts::Center);
+    };
+    if(n && !nblib::library().grid) badge(m_selected,W*.5f,1470*k,40*k);
+    auto sprite=[&](int index,''')
+edit('sprite(i,x,y,w,h);','sprite(i,x,y,w,h);badge(i,x+w*.5f,y+h-w*.16f,w*.125f);')
 edit('else if(hub::home().open)', '''else if(nbstate::prompt) {
         if(in.circle || m_games.empty()) nbstate::prompt=false;
         else if((in.cross && !m_prev.cross && nbstate::hasAuto) ||
@@ -81,20 +116,28 @@ edit('else if(hub::home().open)', '''else if(nbstate::prompt) {
     }
     else if(hub::home().open)''')
 edit('else if (BiosReady()) // vk-285-134','''else if (nbstate::inspect(picked.path,picked.serial) && BiosReady()) {
-                    m_held=0;nbstate::prompt=true;
+                    m_held=0;
+                    if(nbstate::skip && nbstate::hasAuto && !nbstate::selected.empty()) {
+                        hub::resume=picked.path;
+                        if(m_cfg.game_achievements.cancel) m_cfg.game_achievements.cancel();
+                        m_launching=true;m_launch_time=m_time;Sound(Sfx::Launch,0);
+                    } else {nbstate::prompt=true;resumeDirty=true;}
                 }
                 else if (BiosReady()) // vk-285-134''')
 edit('if(hub::home().open) {\n        auto& h=hub::home();\n        auto& db=nblib::library();\n        Fonts::AddRoundedRect', '''if(nbstate::prompt && n) {
         Fonts::AddRoundedRect(ui,0,0,W,H,0,Rgba(0,0,0,0.76f));
-        Fonts::AddRoundedRect(ui,760*k,706*k,2320*k,748*k,54*k,Rgba(0.065f,0.07f,0.13f));
+        Fonts::AddRoundedRect(ui,430*k,560*k,2980*k,1040*k,54*k,Rgba(0.065f,0.07f,0.13f));
+        if(resumeSet && !resumeDirty) sprite(-1,550*k,756*k,864*k,648*k);
+        else sprite(m_selected,729*k,720*k,506*k,720*k);
         auto center=[&](float y,float px,const std::string& value,uint32_t color){
-            m_fonts->AddText(ui,Fit(*m_fonts,value,px*k,2100*k).c_str(),W*0.5f,y*k,px*k,color,0.4f,Fonts::Center);
+            m_fonts->AddText(ui,Fit(*m_fonts,value,px*k,1750*k).c_str(),2390*k,y*k,px*k,color,0.4f,Fonts::Center);
         };
-        center(860,46,m_games[m_selected].title,accent);
-        center(1000,72,"Resume your game?",white);
-        center(1130,40,nbstate::hasAuto?"Cross   Resume automatic save":"No automatic save found",dim);
-        if(nbstate::hasManual) center(1210,38,"Triangle   Load newest manual slot",dim);
-        center(1310,44,"Square   Start fresh       Circle   Cancel",white);
+        center(770,46,m_games[m_selected].title,accent);
+        center(910,72,"Resume your game?",white);
+        if(nbstate::hasAuto) center(1020,38,nbstate::stamp,accent);
+        center(1150,40,nbstate::hasAuto?"Cross   Resume automatic save":"No automatic save found",dim);
+        if(nbstate::hasManual) center(1250,38,"Triangle   Load newest manual slot",dim);
+        center(1410,44,"Square   Start fresh       Circle   Cancel",white);
     }
     if(hub::home().open) {
         auto& h=hub::home();
@@ -111,8 +154,9 @@ edit('nblib::session().start(s_game_path);','''nbstate::launched=s_game_path;
     hub::resume.clear();
     nbstate::gate.armed=true;
     nbstate::tracing=true;
-    nbstate::trace("Test 26: queued",true);
-    sys_notify("Resume queued. Waiting for game startup.");
+    nbstate::trace("Test 27: queued",true);
+
   }
   nblib::session().start(s_game_path);''')
+edit('snprintf(msg, sizeof(msg), fe::Tr(fe::Str::NotifyNowPlaying), title.c_str(), how);\n    sys_notify(msg);', 'snprintf(msg, sizeof(msg), fe::Tr(fe::Str::NotifyNowPlaying), title.c_str(), how); printf("%s\\n",msg);')
 boot.write_text(s)

@@ -92,7 +92,6 @@ void NbResumeTick(bool userAction) {
     }
     nbstate::trace("Load returned successfully");
     nbstate::checkFrames=120;
-    sys_notify(useAuto?"Resumed automatic save":"Resumed manual save");
 }
 static bool nb_paused;
 void NbPauseCpu()
@@ -251,9 +250,11 @@ static void NbLoop()
             add(5,"FPS graph",g_orbis_fps_graph?"On":"Off");
             add(6,"Quick Settings shortcut",combos[nb::shortcut.load()]);
             add(7,"Game shortcuts","Configure");
+            add(8,"Auto-resume (all games)",nbstate::skip?"On":"Off");
             f.hint="Left / Right   Change      Cross   Select";
             if(msg.empty()) f.status=row==0?"Separate automatic save. Manual slots stay untouched.":
                 row==1?"Changes internal resolution only. Relaunch if needed.":
+                row==8?"Cross resumes automatically. R3 then Triangle shows launch choices.":
                 row==6?"Hold for two seconds. Avoid overlapping game shortcuts.":"Changes apply on resume";
         } else {
             sheet.SetTab(p.tab);
@@ -272,7 +273,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 26: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 27: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -288,6 +289,12 @@ static void NbLoop()
         if(!ok || !nbstate::verify(autoPath)) {
             msg="Auto-save failed. See nasbridge-autosave.log";
             nbstate::report(msg);return false;
+        }
+        nb::Image pic;
+        if(!MTGS::SaveMemorySnapshot(360,270,true,true,&pic.w,&pic.h,&pic.pixels)
+           || !nb::preview(autoPath,pic,true)) {
+            std::remove((autoPath+".nbpreview").c_str());
+            nbstate::report("Saved without preview");
         }
         nbstate::remember(nbstate::launched,autoPath);
         struct stat st{};
@@ -308,7 +315,7 @@ static void NbLoop()
         }
         int armed=confirm;
         confirm=0;msg.clear();
-        int count=page==0?(game.stem.empty()?7:8):page==1?10:page<4?1:page==4?8:int(pages[page].rows.size());
+        int count=page==0?(game.stem.empty()?7:8):page==1?10:page<4?1:page==4?9:int(pages[page].rows.size());
         if(k==1024 || k==2048) {
             page=nb::wrap(page+(k==1024?-1:1),int(pages.size()));row=0;
         } else if(k==16 || k==64) row=nb::wrap(row+(k==16?-1:1),count);
@@ -358,7 +365,8 @@ static void NbLoop()
         } else if(page==4 && (k==32 || k==128 || k==0x4000)) {
             int step=k==128?-1:1;
             bool ok=true;
-            if(row==7) {
+            if(row==8) ok=nbstate::toggle();
+            else if(row==7) {
                 bool found=false;
                 for(int j=5;j<int(pages.size()) && !found;++j)
                     for(int i=0;i<int(pages[j].rows.size());++i) {

@@ -36,6 +36,15 @@ int main() {
     for(auto file:{manual,automatic}){
         std::string s;std::ifstream(file)>>s;assert(s=="good");
     }
+    nbstate::directory=root;
+    auto state=[](auto p){std::ofstream f(p);f<<"OPS2STAT0123456789";f.close();return bool(f);};
+    assert(nbstate::replace(automatic,state));
+    nbstate::refresh();
+    assert(nbstate::saves.at("SLUS-21059")==automatic);
+    assert(nbstate::inspect("game","SLUS-21059") && !nbstate::stamp.empty());
+    assert(nbstate::replace(automatic,state));
+    assert(nbstate::verify(automatic+".bak"));
+    std::remove((automatic+".bak").c_str());
     std::remove(automatic.c_str());
     assert(nbstate::inspect("game","SLUS-21059") && !nbstate::hasAuto && nbstate::hasManual);
     assert(nbstate::replace(automatic,write));
