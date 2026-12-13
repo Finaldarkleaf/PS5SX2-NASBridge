@@ -73,7 +73,7 @@ void NbResumeTick(bool userAction) {
         return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);
     });
     auto path=[&](int i){return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);};
-    const auto automatic=nbstate::automatic(path(1));
+    const auto automatic=nbstate::locate(nbstate::automatic(path(1)),nbstate::alternate());
     struct stat info{};
     const bool found=!serial.empty() && crc && nbstate::valid(automatic,info);
     const bool useAuto=!nbstate::manual;
@@ -176,6 +176,9 @@ static void NbLoop()
         return ok;
     };
     auto canAuto=[&]{return !game.serial.empty() && VMManager::GetDiscCRC()!=0;};
+    const auto autoPath=nbstate::automatic(slotPath(1));
+    bool savedNow=false;
+    bool existsNow=nbstate::verify(autoPath);
     int page=0,row=0,confirm=0,request=0;
     std::string msg;
     nb::painted=false;
@@ -209,8 +212,9 @@ static void NbLoop()
         if(page==0) {
             add(0,"Resume");add(1,"Fast forward","Toggle");
             add(2,"Next disc");add(3,"Next screen filter");
-            add(4,"Restart game");add(5,"Back to shelf",canAuto() && nb::autosave?"Auto-save":"");
-            if(!game.stem.empty()) add(6,"Edit settings for",global?"All games":"This game");
+            add(4,"Restart game");add(5,"Back to shelf",savedNow?"Saved":!nb::autosave?"Save off":canAuto()?"Auto-save":"Unavailable");
+            add(6,"Create auto-save now",savedNow?"Verified":existsNow?"Replace":"Create");
+            if(!game.stem.empty()) add(7,"Edit settings for",global?"All games":"This game");
             f.hint=row==5?"Cross   Leave     Square   Leave without saving":"Cross  select     R1  state slots";
         } else if(page==1) {
             for(int i=0;i<10;i++) if(i>=base && i<base+9)
@@ -267,6 +271,31 @@ static void NbLoop()
     };
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
+    auto saveNow=[&]()->bool {
+        nbstate::report("Test 25: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        if(!canAuto() || autoPath.empty()) {
+            msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
+            nbstate::report(msg);return false;
+        }
+        msg="Writing automatic save...";draw();
+        bool ok=nbstate::replace(autoPath,[](const std::string& tmp) {
+            bool failed=false;
+            VMManager::SaveState(tmp.c_str(),false,false,[&](const std::string& err){
+                failed=true;nbstate::report("Save failed: "+err);
+            });
+            return !failed && nbstate::verify(tmp);
+        });
+        if(!ok || !nbstate::verify(autoPath)) {
+            msg="Auto-save failed. See nasbridge-autosave.log";
+            nbstate::report(msg);return false;
+        }
+        nbstate::remember(nbstate::launched,autoPath);
+        struct stat st{};
+        nbstate::valid(autoPath,st);
+        existsNow=savedNow=true;
+        msg="Auto-save verified  "+std::to_string(st.st_size/1048576)+" MiB";
+        nbstate::report(msg);return true;
+    };
     int ticks=0,refresh=0;
     while(VMManager::GetState()==VMState::Paused) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
@@ -279,7 +308,7 @@ static void NbLoop()
         }
         int armed=confirm;
         confirm=0;msg.clear();
-        int count=page==0?(game.stem.empty()?6:7):page==1?10:page<4?1:page==4?8:int(pages[page].rows.size());
+        int count=page==0?(game.stem.empty()?7:8):page==1?10:page<4?1:page==4?8:int(pages[page].rows.size());
         if(k==1024 || k==2048) {
             page=nb::wrap(page+(k==1024?-1:1),int(pages.size()));row=0;
         } else if(k==16 || k==64) row=nb::wrap(row+(k==16?-1:1),count);
@@ -291,25 +320,17 @@ static void NbLoop()
             if(row==0) break;
             if(row==1 || row==2) { request=row==1?4:6;break; }
             if(row==3) { ++g_orbis_filter_cycle;break; }
-            if(row==6) { global=!global;build(); }
+            if(row==7) { global=!global;build(); }
+            else if(row==6) {
+                if(existsNow && armed!=2) {confirm=2;msg="Cross again to replace automatic save";}
+                else saveNow();
+            }
             else if(armed!=1) {
-                confirm=1;msg=row==4?"Cross again to restart":canAuto() && nb::autosave?(nbstate::protect?"Cross again to replace auto-save and leave":"Cross again to save and leave"):"Cross again to leave without saving";
+                confirm=1;msg=row==4?"Cross again to restart":savedNow?"Cross again to leave with verified save":
+                    nb::autosave?"Cross again to save and leave":"Cross again to leave without saving";
             } else if(row==5) {
-                if(canAuto() && nb::autosave) {
-                    msg="Saving game...";draw();
-                    bool ok=nbstate::replace(nbstate::automatic(slotPath(1)),[](const std::string& tmp) {
-                        bool failed=false;
-                        VMManager::SaveState(tmp.c_str(),false,false,[&](const std::string&){failed=true;});
-                        return !failed;
-                    });
-                    if(!ok) {
-                        msg="Save failed. Retry or turn off Save on return in Gameplay.";
-                        draw();continue;
-                    }
-                    nbstate::remember(nbstate::launched,nbstate::automatic(slotPath(1)));
-                    sys_notify("Automatic save written");
-                } else if(nb::autosave) sys_notify("Auto-save skipped: no disc serial or CRC");
-                else sys_notify("Save on return is off");
+                if(!savedNow && nb::autosave && !saveNow()) {draw();continue;}
+                if(!savedNow) nbstate::report("Back to shelf: Save on return is off",true);
                 request=3;break;
             }
             else if(VMManager::RequestReset()) break;

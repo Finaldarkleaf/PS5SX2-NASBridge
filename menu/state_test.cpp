@@ -49,6 +49,16 @@ int main() {
     assert(write(sub));nbstate::directory=root+"/savestates";
     assert(nbstate::available("game","SLUS-21059"));
     std::remove(sub.c_str());
+    assert(nbstate::automatic(manual)==automatic);
+    sub=root+"/savestates/SLUS-21059 (001234AB).nb-auto.p2s";
+    assert(write(sub) && !nbstate::verify(sub));
+    {std::ofstream file(sub);file<<"OPS2STATabcdefgh1234567890";}
+    assert(nbstate::verify(sub));
+    assert(nbstate::locate(automatic,root+"/savestates")==sub);
+    assert(nbstate::locate(root+"/other.nb-auto.p2s",root+"/savestates")==root+"/other.nb-auto.p2s");
+    std::remove(sub.c_str());
+    assert(nbstate::locate(automatic,root+"/savestates")==automatic);
+    puts("Auto-save verified: header rejection, alternate directory, exact file match");
     for(int i=0;i<3;i++){
         nb::Pad pad;nb::shortcut=i;nb::active=false;
         unsigned b=i==0?64:i==1?16:0x100400;

@@ -4,6 +4,8 @@
 #include <string>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <cstring>
+#include <cerrno>
 namespace nbstate {
 inline bool prompt=false,manual=false,hasAuto=false,hasManual=false;
 inline bool choose(bool wantManual,bool automaticFound,bool manualFound) {
@@ -43,6 +45,35 @@ inline std::string automatic(const std::string& slotOne) {
 }
 inline bool valid(const std::string& file,struct stat& st) {
     return !file.empty() && !stat(file.c_str(),&st) && S_ISREG(st.st_mode) && st.st_size>0;
+}
+inline std::string alternate() {
+    if(directory=="/data/PCSX2") return directory+"/savestates";
+    if(directory=="/data/PCSX2/savestates") return "/data/PCSX2";
+    return {};
+}
+inline void report(const std::string& step,bool start=false) {
+    if(FILE* fp=std::fopen("/data/PCSX2/nasbridge-autosave.log",start?"wb":"ab")) {
+        std::fprintf(fp,"%s\n",step.c_str());std::fclose(fp);
+    }
+}
+inline bool verify(const std::string& file) {
+    struct stat st{};
+    if(!valid(file,st) || st.st_size<=16) return false;
+    FILE* fp=std::fopen(file.c_str(),"rb");
+    if(!fp) return false;
+    char header[8]={};
+    bool ok=std::fread(header,1,8,fp)==8 && std::memcmp(header,"OPS2STAT",8)==0;
+    std::fclose(fp);
+    return ok;
+}
+inline std::string locate(std::string dest,const std::string& alt) {
+    if(dest.empty() || alt.empty()) return dest;
+    std::string candidate=alt+"/"+dest.substr(dest.find_last_of('/')+1);
+    struct stat x{},y{};
+    if(valid(candidate,x) && (!valid(dest,y) || x.st_mtim.tv_sec>y.st_mtim.tv_sec ||
+        (x.st_mtim.tv_sec==y.st_mtim.tv_sec && x.st_mtim.tv_nsec>y.st_mtim.tv_nsec)))
+        return candidate;
+    return dest;
 }
 inline bool exists(const std::string& dir,const std::string& serial,int kind=0) {
     if(serial.empty() || serial.find('/')!=std::string::npos) return false;
@@ -93,6 +124,9 @@ inline bool available(const std::string& image,const std::string& serial,bool au
 inline bool inspect(const std::string& image,const std::string& serial) {
     manual=false;
     hasAuto=available(image,serial,true);
+    auto alt=alternate();
+    if(!hasAuto && !alt.empty()) hasAuto=exists(alt,serial,1);
+    report("Shelf lookup "+serial+" in "+directory+(hasAuto?" found auto-save":" no auto-save"));
     hasManual=exists(directory,serial,2);
     return hasAuto || hasManual;
 }
@@ -101,7 +135,10 @@ template<class Write> bool replace(const std::string& dest,Write write) {
     const auto tmp=dest+".pending";
     std::remove(tmp.c_str());
     struct stat st{};
-    if(write(tmp) && valid(tmp,st) && !std::rename(tmp.c_str(),dest.c_str())) return true;
+    if(write(tmp) && valid(tmp,st)) {
+        if(!std::rename(tmp.c_str(),dest.c_str())) return true;
+        report("Rename failed errno "+std::to_string(errno));
+    }
     std::remove(tmp.c_str());
     return false;
 }
