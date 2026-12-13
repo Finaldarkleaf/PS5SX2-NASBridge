@@ -1,6 +1,16 @@
 # PS5SX2-NASBridge
 
-Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 and NFS regression checks still need console validation.
+Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 and NFS regression checks still need console validation.
+
+## Test 16 — Quick Settings and save previews
+
+[Download Test 16](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49097669370/artifacts/16668549313) · [Build and rendering tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49097669370) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49097669384)
+
+Close the app, back up Test 15 and replace only `/data/homebrew/PPSA99203/eboot.bin`. Keep your INI, index, library and saves. The extracted executable is 41,140,894 bytes with SHA-256 `30a6e0547b76d2572f1eedd50386f245ef278de81f8f80773908d71138b364b4`.
+
+Hold L2 + Down for two seconds, then release. L1/R1 change pages. Circle resumes. The translucent panel uses the shelf font, local or cached cover artwork, tracked playtime and the last gameplay FPS reading. The NASBridge page refreshes counters while paused. Restart labels indicate settings that need a game relaunch.
+
+On Save states, select an empty slot and press Square. Quick Settings attempts to store a separate .nbpreview file beside the state. Older states and saves without previews still load. Cross twice loads a populated slot and Square twice overwrites one. Verify the preview after reopening the menu and check that gameplay resumes with audio. Host tests exercise composition and preview files. PS5 GPU capture and blending require console validation.
 
 ## Test 15 — library collections and playtime
 
