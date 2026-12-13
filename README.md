@@ -2,6 +2,14 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 34 — RetroAchievements access and Quick Settings
+
+[Download Test 34](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49159727834/artifacts/16694189931). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`.
+
+Highlight a game and press R3, then L1 to open the RetroAchievements account panel. L1 + Square still works on the shelf. On each field use Cross for the console keyboard or R1 for the built-in keyboard. Use your account username and password. Select Sign in. Live login still needs console verification.
+
+Long settings lists scroll by row. In Quick Settings on the NASBridge page, Square writes performance and read counters to `/data/PCSX2/nasbridge-diagnostics.txt`. This excludes paths, server addresses and credentials. Test 33 remains the console-tested fallback.
+
 ## Test 33 — Investigating automatic save replacement on PS5
 
 [Download Test 33](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49155743530/artifacts/16693896134). Test 32 crashed on console after confirming Replace. The root cause is unconfirmed. Test 33 removes the pre-save statfs call, keeps backup selection local to each write, refuses to overwrite unreadable automatic saves and logs individual stages to `/data/PCSX2/nasbridge-autosave.log`. Free space is no longer checked in advance.
