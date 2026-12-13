@@ -1,6 +1,22 @@
 # PS5SX2-NASBridge
 
-Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. NFS regression testing and Test 8 hardware validation remain pending.
+Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. Test 9 is ready for console testing. NFS and the new menu still need hardware validation.
+
+## Test 9 — paused Quick Settings
+
+[Download the Test 9 executable](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49048223436/artifacts/16648520607) · [Build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49048223436) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49048223403)
+
+Back up the working executable. Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin` with the extracted file. Keep the SMB INI unchanged. The executable is 41,069,854 bytes with SHA-256 `76d4fe56d2ebfa1a6fdf9aced281618243ecf24bfa3651ad60a10a51ffd267fe`.
+
+Hold L2 and D-pad Down for two seconds in a game, then release both. The emulator pauses and draws its own panel. Circle resumes. L1/R1 move between pages and Up/Down select rows.
+
+- **Game** — Cross selects an action. Restart and Back to shelf require a second Cross. Wait until memory card activity finishes before leaving. The existing L1 + R1 + touchpad shortcut still leaves immediately.
+- **State slots** — Square saves, Cross loads. Confirm overwrites and loads by pressing the same button again. There are ten slots with UTC timestamps. Try an empty slot first.
+- **Audio** — Left/Right change session volume in 5% steps. Triangle sets 100%.
+- **NASBridge** — Cross refreshes combined network file counters. MiB read includes cached data.
+- **Settings and controls** — Left/Right changes a value and Triangle resets it. Changes write immediately to the shelf settings files. Live settings apply on resume. Relaunch the game for options marked for relaunch. Use Edit settings for on the Game page to switch between this game and all games. Game overrides take precedence. Patch and cheat pages depend on available groups.
+
+First check that gameplay and audio stop while the menu is visible, Circle resumes both, and Back to shelf retains the game list. Check that a second game launches over SMB and repeat with NFS if available.
 
 ## Test 8 — controller and shelf navigation
 
