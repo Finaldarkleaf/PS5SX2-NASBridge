@@ -257,7 +257,7 @@
 +    bool changed=false;
 +	smb2fh* remote = nullptr;
  	nfsfh* fh = nullptr;
-@@ -614,2 +847,75 @@
+@@ -614,2 +847,78 @@
  // `n` bytes at `off` from the server, straight into `dst` (fewer at the end of the file; -1 when nothing came).
 +// The share mutex serializes handle replacement and reads. Other open files
 +// retain their original context until they can reopen on the new session.
@@ -272,6 +272,7 @@
 +    };
 +    if(f.changed) return -EIO;
 +    auto fail=[&](const std::string& reason) {
++        Log("SMB recovery: %s",reason.c_str());
 +        s.state=reason;
 +        s.smb->trace(reason.c_str());
 +        ++smbFailures;
@@ -283,7 +284,9 @@
 +        if(Now()<s.smb->cooldown) return -EIO;
 +        int rc=read();
 +        if(rc>=0) return rc;
-+        if(rc==-EPERM || rc==-EACCES || rc==-EINVAL || rc==-ENOENT)
++        Log("SMB pread returned %d at %llu",rc,static_cast<unsigned long long>(off));
++        // A transport failure can return generic -1, numerically identical to -EPERM.
++        if(rc==-EACCES || rc==-EINVAL || rc==-ENOENT)
 +            return fail("Read denied or invalid "+std::to_string(rc));
 +        ++smbAttempts;
 +        ++g_rpcs;
@@ -333,18 +336,18 @@
 +    return rc;
 +}
  ssize_t Fetch(NfsFile& f, uint8_t* dst, size_t n, uint64_t off)
-@@ -623,3 +929,4 @@
+@@ -623,3 +932,4 @@
  		// nfs_pread answers at most the server's read size (often 64 KB to 1 MB) a call.
 -		const int r = nfs_pread(s.nfs, f.fh, dst + got, n - got, off + got);
 +		const int r = s.smb ? SmbRead(f, dst + got, n - got, off + got)
 +			: nfs_pread(s.nfs, f.fh, dst + got, n - got, off + got);
  		g_rpcs++;
-@@ -629,3 +936,3 @@
+@@ -629,3 +939,3 @@
  				Log("reading %s at %llu: %s", f.path.c_str(), static_cast<unsigned long long>(off + got),
 -					nfs_get_error(s.nfs) ? nfs_get_error(s.nfs) : "?");
 +					s.smb ? "SMB read failed" : (nfs_get_error(s.nfs) ? nfs_get_error(s.nfs) : "?"));
  			f.error = true;
-@@ -722,2 +1029,21 @@
+@@ -722,2 +1032,21 @@
  		const std::string inner = Inner(s, w.rest);
 +		if (s.smb)
 +		{
@@ -366,22 +369,22 @@
 +		else
 +		{
  		nfsfh* fh = nullptr;
-@@ -740,2 +1066,3 @@
+@@ -740,2 +1069,3 @@
  		f->attr = FromNfs(st);
 +		}
  	}
-@@ -757,3 +1084,4 @@
+@@ -757,3 +1087,4 @@
  		std::lock_guard<std::mutex> lock(f->share->mutex);
 -		nfs_close(f->share->nfs, f->fh);
 +		if (f->remote) smb2_close(f->owner->ctx, f->remote);
 +		else nfs_close(f->share->nfs, f->fh);
  		Log("too many files open on shares (%d): %s not opened", kSlots, f->path.c_str());
-@@ -788,2 +1116,4 @@
+@@ -788,2 +1119,4 @@
  		std::lock_guard<std::mutex> lock(f->share->mutex);
 +		if (f->remote) smb2_close(f->owner->ctx, f->remote);
 +		f->remote = nullptr;
  		if (f->fh)
-@@ -955,2 +1285,12 @@
+@@ -955,2 +1288,12 @@
  	std::vector<std::string> points;
 +	auto client = std::make_unique<SmbClient>();
 +	if (client->load())
@@ -394,7 +397,7 @@
 +		shares.push_back(std::move(s));
 +	}
  	size_t at = 0;
-@@ -1060,2 +1400,30 @@
+@@ -1060,2 +1403,30 @@
  		const std::string inner = Inner(s, w.rest);
 +		if (s.smb)
 +		{
@@ -425,7 +428,7 @@
 +		else
 +		{
  		nfsdir* nd = nullptr;
-@@ -1085,2 +1453,3 @@
+@@ -1085,2 +1456,3 @@
  		nfs_closedir(s.nfs, nd);
 +		}
  	}
