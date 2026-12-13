@@ -8,12 +8,12 @@ def change(s,old,new):
 h=base/"fe_options.h"
 h.write_text(change(h.read_text(),"\n\t};\n\n\tenum class From","\n\t\tSmbShare,\n\t};\n\n\tenum class From"))
 o=base/"fe_options.cpp"
-s='#include "shelf.h"\n'+o.read_text()
+s='#include "shelf.h"\nextern "C" const char* nb_smb_probe(bool);\n'+o.read_text()
 s=change(s,'add(Kind::NfsShares, "NFS shares");','''add(Kind::NfsShares, "NFS shares");
         add(Kind::SmbShare, "SMB share");''')
 positions=['''return !bridge::config().editable ? "Managed by INI" : bridge::config().address.empty() ? "Add guest share" : bridge::config().address;''',
 '''return bridge::config().address.empty()?From::Default:From::Own;''',
-'''return bridge::config().editable ? "Cross to edit the guest address. Use smb://server/share or smb://server/share/folder. Restart PS5SX2 to reconnect. Editing replaces the guest INI and keeps the SMB version." : "To protect your login, edit /data/ps5sx2-smb.ini directly. Restart PS5SX2 to reconnect.";''',
+'''return std::string(nb_smb_probe(false))+"  Triangle tests the saved connection. "+(bridge::config().editable ? "Cross to edit the guest address. Use smb://server/share or smb://server/share/folder. Restart PS5SX2 to reconnect. Editing replaces the guest INI and keeps the SMB version." : "To protect your login, edit /data/ps5sx2-smb.ini directly. Restart PS5SX2 to reconnect.");''',
 'return false;', 'return false;']
 parts=s.split("case Kind::NfsShares:")
 assert len(parts)==6
@@ -24,7 +24,7 @@ for group in ['case Kind::GameFolders:', 'case Kind::BiosFolder:']:
     s=change(s,marker,'case Kind::SmbShare: return false;\n\t\t'+group)
 o.write_text(s)
 a=base/"fe_app.cpp"
-s='#include "shelf.h"\n'+a.read_text()
+s='#include "shelf.h"\nextern "C" const char* nb_smb_probe(bool);\n'+a.read_text()
 s=change(s,'namespace fe\n{','''namespace fe
 {
 namespace {
@@ -83,6 +83,7 @@ s=change(s,'// vk-285-118 (AI-assisted): the QR code large','''if(entry!=Entry::
 s=change(s,'if (((in.cross && !m_prev.cross)', '''if(!query.empty() && !hits && (in.cross || in.options)) { }
             else if (((in.cross && !m_prev.cross)''')
 s=change(s,'// vk-285-135: the Folders rows:', '''if(row.kind==OptionsSheet::Kind::SmbShare) {
+        if(pressed(in.triangle,m_prev.triangle)) { nb_smb_probe(true); return; }
         if(pressed(in.cross,m_prev.cross) && bridge::config().editable) {
             entry=Entry::Smb;
             m_picker=FolderPicker();

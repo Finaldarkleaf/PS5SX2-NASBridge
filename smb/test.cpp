@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "OrbisNfs.h"
 #include <cassert>
+#include <cstdlib>
+#include <csignal>
+extern "C" unsigned nb_smb_counter(int);
+extern "C" const char* nb_smb_probe(bool);
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
@@ -27,6 +31,7 @@ extern "C" int ps5_access(const char* path, int mode) {
 
 int main(int argc, char** argv) {
     assert(argc==2);
+    signal(SIGPIPE,SIG_IGN);
     OrbisNfs::SetShares("");
     auto shares=OrbisNfs::MountAll(5000);
     assert(shares.size()==1);
@@ -42,6 +47,28 @@ int main(int argc, char** argv) {
         return 0;
     }
     assert(shares.front().mounted);
+    if (!strcmp(argv[1],"recover")) {
+        std::string status=nb_smb_probe(true);
+        for(int i=0;i<120 && status.starts_with("Testing");i++) { usleep(100000);status=nb_smb_probe(false); }
+        assert(status.find("1811 SMB entries")!=std::string::npos);
+        auto* iso=fopen("/nfs/@smb/Disc 1.iso","rb");
+        auto* chd=fopen("/nfs/@smb/Disc 2.chd","rb");
+        assert(iso && chd);
+        unsigned char b[32];
+        assert(fread(b,1,32,iso)==32);
+        assert(system("sudo systemctl restart smbd && sleep 1")==0);
+        for(auto* f:{iso,chd}) {
+            assert(fseeko(f,0x100000021LL,SEEK_SET)==0);
+            assert(fread(b,1,4,f)==4 && !memcmp(b,"tail",4));
+        }
+        assert(nb_smb_counter(0)==1 && nb_smb_counter(1)==1);
+        assert(system("touch '/tmp/discs/PS2/Disc 1.iso' && sudo systemctl restart smbd && sleep 1")==0);
+        assert(fseeko(iso,0,SEEK_SET)==0 && fread(b,1,4,iso)==0);
+        assert(nb_smb_counter(2)>0);
+        fclose(iso);fclose(chd);
+        fprintf(stderr,"Verified probe, recovery on two handles and changed-image refusal\\n");
+        return 0;
+    }
     assert(shares.front().state.find(std::string("0x0")+argv[1])!=std::string::npos);
     auto* local=opendir(".");
     assert(local && readdir(local) && closedir(local)==0 && access("test.ini", R_OK)==0);

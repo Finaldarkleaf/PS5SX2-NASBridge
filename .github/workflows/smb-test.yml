@@ -88,6 +88,7 @@ jobs:
             printf 'server=127.0.0.1:1445\nshare=Games\nfolder=PS2\nusername=%s\npassword=%s\nversion=%s\n' "$(id -un)" "$pass" "$v" > test.ini
             timeout 45 ./test-stream "$v"
           done
+          timeout 45 ./test-stream recover
           sed -i 's/^share=Games$/share=MissingShare/' test.ini
           timeout 8 ./test-stream missing
       - name: Exercise named guest access on a read-only guest share
@@ -107,6 +108,7 @@ jobs:
               grep -E "SMB (mounted as guest|anonymous), dialect 0x03" guest.log
             fi
           done
+          timeout 45 ./test-stream recover
       - name: Verify bounded connection when a server accepts but never replies
         run: |
           python3 - <<'PY' &

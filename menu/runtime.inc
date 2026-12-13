@@ -4,6 +4,7 @@
 #include "SPU2/spu2.h"
 #include <ctime>
 
+extern "C" unsigned nb_smb_counter(int);
 static bool nb_paused;
 void NbPauseCpu()
 {
@@ -98,6 +99,13 @@ static void NbLoop()
             add(1,"Reads",std::to_string(s.reads));
             add(2,"Cache hits",std::to_string(s.cache_hits));
             add(3,"Opens",std::to_string(s.opens));
+            add(4,"SMB reconnect tries",std::to_string(nb_smb_counter(0)));
+            add(5,"SMB reads resumed",std::to_string(nb_smb_counter(1)));
+            add(6,"SMB failures",std::to_string(nb_smb_counter(2)));
+            for(const auto& share:OrbisNfs::Shares()) if(share.url=="smb://nas") {
+                add(7,"SMB session",share.mounted?"Mounted":"Unavailable");
+                f.status=share.state;
+            }
             f.hint="SMB and NFS totals     Cross  refresh";
         } else {
             sheet.SetTab(p.tab);
