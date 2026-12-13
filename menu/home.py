@@ -42,7 +42,7 @@ edit('Cross   Refresh cover        Circle   Close','Cross   Refresh     Square  
 edit('if(gridui::info && n)',Path("menu/home_draw.inc").read_text().strip())
 edit('int target=prefs.grid?', 'int target=(hub::home().sort!=0 || prefs.view==nblib::Recent || prefs.view==nblib::Most) && !prefs.grid ? std::clamp(m_selected+(in.down?10:-10),0,int(m_games.size())-1):prefs.grid?')
 edit('"Touchpad  Grid      Up / Down  A-Z      R3  Info"', '"Touchpad  Grid      R3  Info / Library"')
-edit('m_games = std::move(games);','hub::resume.clear();\n\tm_games = std::move(games);')
+edit('m_games = std::move(games);','hub::resume.clear();nbstate::manual=false;\n\tm_games = std::move(games);')
 edit('line(1180,34,"CUSTOM ARTWORK",accent);','''auto& browser=hub::home();
         auto& meta=browser.details(item.serial);
         std::string spoken;
@@ -68,7 +68,10 @@ edit('auto show=hub::home().prepare(all,library,keep,m_show_hidden);','''auto& b
     }''')
 edit('else if(hub::home().open)', '''else if(nbstate::prompt) {
         if(in.circle || m_games.empty()) nbstate::prompt=false;
-        else if((in.cross && !m_prev.cross) || (in.square && !m_prev.square)) {
+        else if((in.cross && !m_prev.cross && nbstate::hasAuto) ||
+                (in.triangle && !m_prev.triangle && nbstate::hasManual) ||
+                (in.square && !m_prev.square)) {
+            nbstate::manual=in.triangle && !in.square;
             nbstate::prompt=false;
             hub::resume=in.square?std::string():m_games[m_selected].path;
             if(m_cfg.game_achievements.cancel) m_cfg.game_achievements.cancel();
@@ -77,7 +80,7 @@ edit('else if(hub::home().open)', '''else if(nbstate::prompt) {
         m_prev=in;
     }
     else if(hub::home().open)''')
-edit('else if (BiosReady()) // vk-285-134','''else if (nbstate::available(picked.path,picked.serial) && BiosReady()) {
+edit('else if (BiosReady()) // vk-285-134','''else if (nbstate::inspect(picked.path,picked.serial) && BiosReady()) {
                     m_held=0;nbstate::prompt=true;
                 }
                 else if (BiosReady()) // vk-285-134''')
@@ -89,8 +92,9 @@ edit('if(hub::home().open) {\n        auto& h=hub::home();\n        auto& db=nbl
         };
         center(860,46,m_games[m_selected].title,accent);
         center(1000,72,"Resume your game?",white);
-        center(1130,40,"Loads the newest state matching this disc. Otherwise starts normally.",dim);
-        center(1310,44,"Cross   Resume       Square   Start fresh       Circle   Cancel",white);
+        center(1130,40,nbstate::hasAuto?"Cross   Resume automatic save":"No automatic save found",dim);
+        if(nbstate::hasManual) center(1210,38,"Triangle   Load newest manual slot",dim);
+        center(1310,44,"Square   Start fresh       Circle   Cancel",white);
     }
     if(hub::home().open) {
         auto& h=hub::home();
@@ -107,7 +111,7 @@ edit('nblib::session().start(s_game_path);','''nbstate::launched=s_game_path;
     hub::resume.clear();
     nbstate::gate.armed=true;
     nbstate::tracing=true;
-    nbstate::trace("Test 23: queued",true);
+    nbstate::trace("Test 24: queued",true);
     sys_notify("Resume queued. Waiting for game startup.");
   }
   nblib::session().start(s_game_path);''')

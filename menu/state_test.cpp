@@ -25,13 +25,23 @@ int main() {
     nbstate::remember("game",automatic);
     assert(nbstate::available("game",""));
     assert(!nbstate::available("other",""));
+    assert(nbstate::inspect("game","SLUS-21059") && nbstate::hasAuto && nbstate::hasManual);
+    for(bool a:{false,true}) for(bool m:{false,true}) {
+        assert(nbstate::choose(false,a,m)==a);
+        assert(nbstate::choose(true,a,m)==m);
+    }
     assert(nbstate::newer(automatic,manual));
     assert(!nbstate::replace(automatic,[](auto p){std::ofstream(p)<<"bad";return false;}));
     assert(!nbstate::replace(automatic,[](auto p){std::ofstream f(p);return true;}));
     for(auto file:{manual,automatic}){
         std::string s;std::ifstream(file)>>s;assert(s=="good");
     }
-    std::remove(manual.c_str());assert(nbstate::exists(root,"SLUS-21059"));
+    std::remove(automatic.c_str());
+    assert(nbstate::inspect("game","SLUS-21059") && !nbstate::hasAuto && nbstate::hasManual);
+    assert(nbstate::replace(automatic,write));
+    std::remove(manual.c_str());
+    assert(nbstate::inspect("game","SLUS-21059") && nbstate::hasAuto && !nbstate::hasManual);
+    puts("Selection verified: auto-only, manual-only, both, neither, no implicit slot fallback");assert(nbstate::exists(root,"SLUS-21059"));
     std::remove(automatic.c_str());assert(!nbstate::exists(root,"SLUS-21059"));
     assert(!nbstate::available("game",""));
     assert(!nbstate::available("game","SLUS-21059"));

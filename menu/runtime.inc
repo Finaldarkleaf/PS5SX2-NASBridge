@@ -41,6 +41,13 @@ void NbResumeTick(bool userAction) {
     if(!gate.armed) {
         if(nbstate::checkFrames) {
             if(nbstate::checkFrames==120) nbstate::trace("CPU polling resumed");
+            if(nbstate::checkFrames==119 || nbstate::checkFrames==111 || nbstate::checkFrames==91 ||
+               nbstate::checkFrames==61) {
+                char progress[120];
+                std::snprintf(progress,sizeof(progress),"Poll %u  EE PC %08x  FPS %u",
+                    121-nbstate::checkFrames,unsigned(cpuRegs.pc),nb::fps.load());
+                nbstate::trace(progress);
+            }
             if(!--nbstate::checkFrames) {
                 nbstate::trace("120 post-load polls reached");nbstate::tracing=false;
             }
@@ -67,10 +74,14 @@ void NbResumeTick(bool userAction) {
     });
     auto path=[&](int i){return VMManager::GetSaveStateFileName(serial.c_str(),crc,i);};
     const auto automatic=nbstate::automatic(path(1));
-    const bool useAuto=!serial.empty() && crc && nbstate::newer(automatic,slot?path(slot):std::string());
-    if(!useAuto && !slot) {
-        nbstate::trace("No matching state");nbstate::tracing=false;
-        sys_notify("No matching save state. Starting normally.");return;
+    struct stat info{};
+    const bool found=!serial.empty() && crc && nbstate::valid(automatic,info);
+    const bool useAuto=!nbstate::manual;
+    nbstate::trace(found?"Matched automatic state":"No matching automatic state");
+    nbstate::trace(("Newest manual slot: "+std::to_string(slot)).c_str());
+    if(!nbstate::choose(nbstate::manual,found,slot!=0)) {
+        nbstate::trace("Requested type missing. No fallback.");nbstate::tracing=false;
+        sys_notify("No matching state of that type. Starting fresh.");return;
     }
     nbstate::trace(useAuto?"Loading automatic state":("Loading manual slot "+std::to_string(slot)).c_str());
     Error err;

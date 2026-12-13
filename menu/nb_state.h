@@ -5,7 +5,10 @@
 #include <sys/stat.h>
 #include <dirent.h>
 namespace nbstate {
-inline bool prompt=false;
+inline bool prompt=false,manual=false,hasAuto=false,hasManual=false;
+inline bool choose(bool wantManual,bool automaticFound,bool manualFound) {
+    return wantManual?manualFound:automaticFound;
+}
 // Only accessed by the main (EE) thread. Restore at the same point as the slot hotkey.
 struct ResumeGate {
     enum Action { Wait,Restore,Cancel,Timeout };
@@ -41,7 +44,7 @@ inline std::string automatic(const std::string& slotOne) {
 inline bool valid(const std::string& file,struct stat& st) {
     return !file.empty() && !stat(file.c_str(),&st) && S_ISREG(st.st_mode) && st.st_size>0;
 }
-inline bool exists(const std::string& dir,const std::string& serial) {
+inline bool exists(const std::string& dir,const std::string& serial,int kind=0) {
     if(serial.empty() || serial.find('/')!=std::string::npos) return false;
     DIR* d=opendir(dir.c_str());
     if(!d) return false;
@@ -52,6 +55,8 @@ inline bool exists(const std::string& dir,const std::string& serial) {
         if(!name.starts_with(prefix) || name.size()<prefix.size()+15 ||
             name.find_first_not_of("0123456789ABCDEFabcdef",prefix.size())!=prefix.size()+8) continue;
         auto tail=name.substr(prefix.size()+8);
+        if(kind==1 && tail!=").nb-auto.p2s") continue;
+        if(kind==2 && tail==").nb-auto.p2s") continue;
         if(tail!=").nb-auto.p2s" && !(tail.size()==8 && tail.ends_with(".p2s") &&
             tail.substr(0,2)==")." && tail.substr(2,2)>="01" && tail.substr(2,2)<="10" &&
             tail[3]>='0' && tail[3]<='9')) continue;
@@ -71,7 +76,7 @@ inline void remember(const std::string& image,const std::string& dest) {
     bool ok=std::fwrite(content.data(),1,content.size(),f)==content.size();
     if(std::fclose(f)==0 && ok) std::rename(tmp.c_str(),recordPath().c_str());
 }
-inline bool available(const std::string& image,const std::string& serial) {
+inline bool available(const std::string& image,const std::string& serial,bool autoOnly=false) {
     if(directory.empty()) return false;
     if(FILE* f=std::fopen(recordPath().c_str(),"rb")) {
         char key[8192]={},file[256]={};
@@ -83,7 +88,13 @@ inline bool available(const std::string& image,const std::string& serial) {
         if(ok && image+"\n"==key && name.find('/')==std::string::npos &&
             name.ends_with(".nb-auto.p2s") && valid(directory+"/"+name,st)) return true;
     }
-    return exists(directory,serial);
+    return exists(directory,serial,autoOnly?1:0);
+}
+inline bool inspect(const std::string& image,const std::string& serial) {
+    manual=false;
+    hasAuto=available(image,serial,true);
+    hasManual=exists(directory,serial,2);
+    return hasAuto || hasManual;
 }
 template<class Write> bool replace(const std::string& dest,Write write) {
     if(!dest.ends_with(".nb-auto.p2s")) return false;
