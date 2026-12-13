@@ -86,7 +86,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 33 timed save "+serial,true);
+                nbstate::report("Test 34 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -231,6 +231,8 @@ static void NbLoop()
     std::string msg;
     nb::painted=false;
     nb::key=0;
+    int first=0;
+    auto rowCount=[&]{return page==0?(game.stem.empty()?7:8):page==1?10:page<4?1:page==4?10:int(pages[page].rows.size());};
     auto draw=[&]{
         nb::Frame f;
         auto& p=pages[page];
@@ -249,7 +251,9 @@ static void NbLoop()
         f.scope=std::to_string(page+1)+"/"+std::to_string(pages.size())+"   PAUSED   ";
         f.scope+=global?"ALL GAMES":"THIS GAME";
         f.status=msg;
-        int base=row/9*9;
+        f.total=rowCount();
+        first=nb::scrollStart(first,row,f.total);
+        int base=f.first=first;
         f.selected=row-base;
         auto add=[&](int i,std::string label,std::string value=""){
             if(i>=base && i<base+9) {
@@ -284,11 +288,11 @@ static void NbLoop()
             add(6,"SMB failures",std::to_string(nb_smb_counter(2)));
             for(const auto& share:OrbisNfs::Shares()) if(share.url=="smb://nas") {
                 add(7,"SMB session",share.mounted?"Mounted":"Unavailable");
-                f.status=share.state;
+                if(msg.empty()) f.status=share.state;
             }
             const auto hits=nb_smb_data_count(1),reads=nb_smb_data_count(0);
             add(8,"SMB reads from cache",reads?std::to_string(hits*100/reads)+"%":"No reads");
-            f.hint="SMB and NFS totals     Cross  refresh";
+            f.hint="Cross  Refresh     Square  Save diagnostics";
         } else if(page==4) {
             auto res=sheet.OwnValue("upscale_multiplier");
             add(0,"Save on return",nb::autosave?"On":"Off");
@@ -325,7 +329,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 33: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 34: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -351,9 +355,9 @@ static void NbLoop()
         }
         int armed=confirm;
         confirm=0;msg.clear();
-        int count=page==0?(game.stem.empty()?7:8):page==1?10:page<4?1:page==4?10:int(pages[page].rows.size());
+        int count=rowCount();
         if(k==1024 || k==2048) {
-            page=nb::wrap(page+(k==1024?-1:1),int(pages.size()));row=0;
+            page=nb::wrap(page+(k==1024?-1:1),int(pages.size()));row=first=0;
         } else if(k==16 || k==64) row=nb::wrap(row+(k==16?-1:1),count);
         else if(page==0 && row==5 && k==0x8000) {
             if(armed==0x8000) {request=3;break;}
@@ -398,6 +402,17 @@ static void NbLoop()
             else msg="Load failed";
         } else if(page==2 && (k==32 || k==128 || k==4096)) {
             SPU2::SetOutputVolume(k==4096?100:std::clamp(int(SPU2::GetOutputVolume())+(k==32?5:-5),0,100));
+        } else if(page==3 && k==0x8000) {
+            bool ok=false;
+            if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
+                auto stats=OrbisNfs::GetStats();
+                int written=fprintf(out,"nasbridge-smb-34\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
+                    unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
+                    (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
+                    nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));
+                ok=fclose(out)==0 && written>0;
+            }
+            msg=ok?"Saved /data/PCSX2/nasbridge-diagnostics.txt":"Could not write diagnostics";
         } else if(page==4 && (k==32 || k==128 || k==0x4000)) {
             int step=k==128?-1:1;
             bool ok=true;

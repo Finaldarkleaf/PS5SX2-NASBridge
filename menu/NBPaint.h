@@ -88,6 +88,11 @@ inline std::shared_ptr<Pixels> compose(const Frame& f,const Image& art,const fe:
         if(f.restart[i]) text(1010,y+27,104,20,"Restart",sel?ink:gold);
         text(1124,y+27,346,26,f.value[i],sel?ink:lavender,true);
     }
+    if(f.total>9) {
+        int h=std::max(20,519*9/f.total);
+        box(1505,188,5,519,2,0xff4e3833);
+        box(1505,188+(519-h)*f.first/(f.total-9),5,h,2,lavender);
+    }
     box(482,726,1004,2,0,0xff4e3833);
     text(482,767,1000,26,f.status.empty()?"Game paused":f.status,f.confirm||f.restart[f.selected]?gold:lavender);
     text(482,836,760,25,f.hint,white);

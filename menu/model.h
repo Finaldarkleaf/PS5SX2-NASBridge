@@ -14,7 +14,14 @@ inline std::atomic<unsigned> fps{0};
 inline std::string gameTitle;
 using Pixels=std::vector<uint32_t>;
 inline std::shared_ptr<const Pixels> surface;
+inline int scrollStart(int first,int row,int count) {
+    if(count<=9 || row<0) return 0;
+    if(first>count-9) first=count-9;
+    if(row<first) return row;
+    return row>=first+9 ? row-8 : first;
+}
 struct Frame {
+    int first=0,total=0;
     std::string title, scope, hint, status, label[9], value[9];
     std::string game,serial,time,performance,network,prev,next;
     bool states=false,confirm=false,restart[9]={};

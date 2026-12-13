@@ -4,6 +4,15 @@
 #include "shelf.h"
 #include <cassert>
 int main() {
+    for(int n=1;n<=100;n++) {
+        int first=0;
+        for(int i=0;i<2*n;i++) {
+            int row=i<n?i:2*n-i-1;
+            first=nb::scrollStart(first,row,n);
+            assert(first>=0 && row>=first && row-first<9 && (n<=9?first==0:first+9<=n));
+        }
+        assert(nb::scrollStart(0,n-1,n)==(n>9?n-9:0));
+    }
     struct Game {std::string title,file,serial;};
     Game g{"Harry Potter","Azkaban.chd","SLUS-20926"};
     for(auto q:{"Potter","AZKABAN","slus-20926"}) assert(bridge::matches(g,bridge::fold(q)));
