@@ -16,6 +16,15 @@ int main() {
     assert(!nbstate::exists(root,"SLUS-2105"));
     assert(!nbstate::replace(manual,write));
     assert(nbstate::replace(automatic,write));
+    nbstate::directory=root;
+    assert(nbstate::available("game","SLUS-21059"));
+    nbstate::directory=root+"/savestates";
+    mkdir(nbstate::directory.c_str(),0700);
+    assert(!nbstate::available("game","SLUS-21059"));
+    nbstate::directory=root;
+    nbstate::remember("game",automatic);
+    assert(nbstate::available("game",""));
+    assert(!nbstate::available("other",""));
     assert(nbstate::newer(automatic,manual));
     assert(!nbstate::replace(automatic,[](auto p){std::ofstream(p)<<"bad";return false;}));
     assert(!nbstate::replace(automatic,[](auto p){std::ofstream f(p);return true;}));
@@ -24,11 +33,17 @@ int main() {
     }
     std::remove(manual.c_str());assert(nbstate::exists(root,"SLUS-21059"));
     std::remove(automatic.c_str());assert(!nbstate::exists(root,"SLUS-21059"));
+    assert(!nbstate::available("game",""));
+    assert(!nbstate::available("game","SLUS-21059"));
+    auto sub=root+"/savestates/SLUS-21059 (001234ab).nb-auto.p2s";
+    assert(write(sub));nbstate::directory=root+"/savestates";
+    assert(nbstate::available("game","SLUS-21059"));
+    std::remove(sub.c_str());
     for(int i=0;i<3;i++){
         nb::Pad pad;nb::shortcut=i;nb::active=false;
         unsigned b=i==0?64:i==1?16:0x100400;
         assert(pad.poll(b,255,10) && !nb::active);
         assert(pad.poll(b,255,2010) && nb::active);
     }
-    puts("Autosave verified: separate files, failed writes, timestamps, serial lookup, shortcuts");
+    puts("Autosave verified: separate files, failed writes, timestamps, both folder layouts, direct lookup, stale hint, shortcuts");
 }

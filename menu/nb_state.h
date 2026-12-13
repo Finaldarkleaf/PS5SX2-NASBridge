@@ -6,6 +6,9 @@
 #include <dirent.h>
 namespace nbstate {
 inline bool prompt=false;
+inline std::string directory;
+inline std::string launched;
+inline std::string recordPath() {return directory+"/nasbridge-last-auto.txt";}
 inline std::string automatic(const std::string& slotOne) {
     if(!slotOne.ends_with(".01.p2s")) return {};
     return slotOne.substr(0,slotOne.size()-7)+".nb-auto.p2s";
@@ -22,7 +25,7 @@ inline bool exists(const std::string& dir,const std::string& serial) {
     while(auto* e=readdir(d)) {
         std::string name=e->d_name;
         if(!name.starts_with(prefix) || name.size()<prefix.size()+15 ||
-            name.find_first_not_of("0123456789ABCDEF",prefix.size())!=prefix.size()+8) continue;
+            name.find_first_not_of("0123456789ABCDEFabcdef",prefix.size())!=prefix.size()+8) continue;
         auto tail=name.substr(prefix.size()+8);
         if(tail!=").nb-auto.p2s" && !(tail.size()==8 && tail.ends_with(".p2s") &&
             tail.substr(0,2)==")." && tail.substr(2,2)>="01" && tail.substr(2,2)<="10" &&
@@ -32,6 +35,30 @@ inline bool exists(const std::string& dir,const std::string& serial) {
     }
     closedir(d);
     return found;
+}
+// The record is only a shelf hint. Boot always resolves the current serial and CRC again.
+inline void remember(const std::string& image,const std::string& dest) {
+    if(directory.empty() || image.empty() || !dest.starts_with(directory+"/")) return;
+    auto tmp=recordPath()+".tmp";
+    FILE* f=std::fopen(tmp.c_str(),"wb");
+    if(!f) return;
+    auto content=image+"\n"+dest.substr(directory.size()+1)+"\n";
+    bool ok=std::fwrite(content.data(),1,content.size(),f)==content.size();
+    if(std::fclose(f)==0 && ok) std::rename(tmp.c_str(),recordPath().c_str());
+}
+inline bool available(const std::string& image,const std::string& serial) {
+    if(directory.empty()) return false;
+    if(FILE* f=std::fopen(recordPath().c_str(),"rb")) {
+        char key[8192]={},file[256]={};
+        bool ok=std::fgets(key,sizeof(key),f) && std::fgets(file,sizeof(file),f);
+        std::fclose(f);
+        std::string name=file;
+        if(!name.empty() && name.back()=='\n') name.pop_back();
+        struct stat st{};
+        if(ok && image+"\n"==key && name.find('/')==std::string::npos &&
+            name.ends_with(".nb-auto.p2s") && valid(directory+"/"+name,st)) return true;
+    }
+    return exists(directory,serial);
 }
 template<class Write> bool replace(const std::string& dest,Write write) {
     if(!dest.ends_with(".nb-auto.p2s")) return false;

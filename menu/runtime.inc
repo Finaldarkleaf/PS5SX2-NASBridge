@@ -33,7 +33,6 @@ static nb::Image NbCover(const fe::GameInfo& game,fe::Fonts& font) {
     return out;
 }
 
-extern "C" uint64_t nb_wire(int);
 extern "C" unsigned nb_smb_counter(int);
 extern "C" uint64_t nb_smb_data_count(int);
 static bool nb_paused;
@@ -179,13 +178,6 @@ static void NbLoop()
             const auto hits=nb_smb_data_count(1),reads=nb_smb_data_count(0);
             add(8,"SMB reads from cache",reads?std::to_string(hits*100/reads)+"%":"No reads");
             f.hint="SMB and NFS totals     Cross  refresh";
-            const auto us=nb_wire(1),calls=nb_wire(2);
-            if(us && calls) {
-                char report[128];
-                std::snprintf(report,sizeof(report),"SMB averages     %.1f MiB/s during reads     %.2f ms per read",
-                    double(nb_wire(0))*1000000.0/(1048576.0*us),double(us)/(1000.0*calls));
-                f.status=report;
-            }
         } else if(page==4) {
             auto res=sheet.OwnValue("upscale_multiplier");
             add(0,"Save on return",nb::autosave?"On":"Off");
@@ -251,7 +243,10 @@ static void NbLoop()
                         msg="Save failed. Retry or turn off Save on return in Gameplay.";
                         draw();continue;
                     }
-                }
+                    nbstate::remember(nbstate::launched,nbstate::automatic(slotPath(1)));
+                    sys_notify("Automatic save written");
+                } else if(nb::autosave) sys_notify("Auto-save skipped: no disc serial or CRC");
+                else sys_notify("Save on return is off");
                 request=3;break;
             }
             else if(VMManager::RequestReset()) break;

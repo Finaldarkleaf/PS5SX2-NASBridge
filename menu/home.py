@@ -77,7 +77,7 @@ edit('else if(hub::home().open)', '''else if(nbstate::prompt) {
         m_prev=in;
     }
     else if(hub::home().open)''')
-edit('else if (BiosReady()) // vk-285-134','''else if (nbstate::exists("/data/PCSX2/savestates",picked.serial) && BiosReady()) {
+edit('else if (BiosReady()) // vk-285-134','''else if (nbstate::available(picked.path,picked.serial) && BiosReady()) {
                     m_held=0;nbstate::prompt=true;
                 }
                 else if (BiosReady()) // vk-285-134''')
@@ -100,7 +100,10 @@ Path("/tmp/home_filter.inc").write_text(s[s.index("int App::PositionOf("):s.inde
 app.write_text(s)
 boot=fe.parent/"coreorbis/main-boot.cpp"
 s='#include "../frontend/nb_state.h"\n#include "../frontend/hub.h"\n'+boot.read_text()
-edit('nblib::session().start(s_game_path);','''if(!hub::resume.empty() && hub::resume==s_game_path) {
+edit('EmuFolders::Savestates = OrbisDir("savestates");','''EmuFolders::Savestates = OrbisDir("savestates");
+  nbstate::directory=EmuFolders::Savestates;''')
+edit('nblib::session().start(s_game_path);','''nbstate::launched=s_game_path;
+  if(!hub::resume.empty() && hub::resume==s_game_path) {
     hub::resume.clear();
     const auto serial=VMManager::GetDiscSerial();
     const auto crc=VMManager::GetDiscCRC();
