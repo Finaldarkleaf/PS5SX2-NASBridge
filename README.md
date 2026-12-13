@@ -2,6 +2,16 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. Test 9 is ready for console testing. NFS and the new menu still need hardware validation.
 
+## Test 10 — shelf search and guest SMB settings
+
+[Download Test 10](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49049315043/artifacts/16649075651) · [Build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49049315043) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49049315135)
+
+Close the app and back up the existing executable. Replace only `/data/homebrew/PPSA99203/eboot.bin` (41,091,918 bytes). Keep your existing SMB INI.
+
+- Triangle on the shelf opens Search in place of the QR code. Submit a partial title, filename or disc serial to jump to the first match. L1/R1 cycle matches, Circle clears the query, and Cross plays the selected game. Left/Right returns to regular browsing. The fallback keyboard uses Cross to type, Square to delete, Options to submit and Circle to cancel.
+- Under All games → Settings → Folders, SMB share appears below NFS shares. Cross edits one guest address in the form `smb://server/share/optional folder`. Changing it rewrites the guest configuration, preserving the protocol version. Restart the app to connect. Password-based configurations remain managed through `/data/ps5sx2-smb.ini`.
+- Search uses the current shelf list. ASCII letters match regardless of case. Test 10 still needs console testing.
+
 ## Test 9 — paused Quick Settings
 
 [Download the Test 9 executable](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49048223436/artifacts/16648520607) · [Build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49048223436) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49048223403)
