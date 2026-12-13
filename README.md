@@ -2,6 +2,12 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 33 — Investigating automatic save replacement on PS5
+
+[Download Test 33](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49155743530/artifacts/16693896134). Test 32 crashed on console after confirming Replace. The root cause is unconfirmed. Test 33 removes the pre-save statfs call, keeps backup selection local to each write, refuses to overwrite unreadable automatic saves and logs individual stages to `/data/PCSX2/nasbridge-autosave.log`. Free space is no longer checked in advance.
+
+Host checks passed with six synthetic 47 MiB states and simulated write failures. PS5 confirmation pending. Back up important states externally first. Leave timed saves off and test with a disposable save. If a crash recurs, copy the log before relaunching.
+
 ## Test 32 — Automatic save protection
 
 [Download Test 32](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49154208163/artifacts/16693440955). Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. Console verification pending.
