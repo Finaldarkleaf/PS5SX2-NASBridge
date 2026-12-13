@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "model.h"
+#include "window.h"
 #include "shelf.h"
 #include <cassert>
 int main() {
@@ -19,6 +20,17 @@ int main() {
     std::fclose(f);
     assert(!c.save(file,"smb://newhost/Games"));
     std::remove(file.c_str());
+    std::vector<int> ids;
+    for(int i=0;i<6303;i++) if(i%13) ids.push_back(i);
+    for(int pos:{0,5000,123,5780,2135,0,5000}) {
+        auto w=shelfcache::near(ids,pos,12);
+        assert(w.size()<=58 && w.front()==ids[pos]);
+        shelfcache::request(w,6303);
+        unsigned stage;
+        assert(shelfcache::pick(stage)==ids[pos] && stage==0);
+        for(int i:w) shelfcache::stages[i]=3;
+        assert(shelfcache::pick(stage)==-1);
+    }
     nb::Pad p;
     assert(!p.poll(0,0,0));
     assert(p.poll(64,255,1));
