@@ -2,6 +2,16 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 26 — VU1 restore order
+
+[Download Test 26](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49126703687/artifacts/16681158305) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49126703687) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49126703699)
+
+Replace only `/data/homebrew/PPSA99203/eboot.bin`. SHA-256 is `1821c876ffb79d320e129294183cf1c87a07062941e9abf2051b8044870e7100`.
+
+Test 25 reported a successful auto-save load but froze shortly afterwards. Test 26 queues VU1 updates after extracting the saved memory and microcode, waits for the worker to finish, and checks both buffers against the state file. It also restores the saved VU cycle history. The host test simulates deferred writes. Console validation remains open.
+
+Use Cross to retry the same automatic save. If it freezes, close the app directly and copy `/data/PCSX2/nasbridge-resume.log` before retrying. Square twice on Back to shelf exits without overwriting the previous automatic save.
+
 ## Test 25 — Verify automatic saves in Quick Settings
 
 [Download Test 25](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49123507059/artifacts/16679842851) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49123507059) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49123507065)
