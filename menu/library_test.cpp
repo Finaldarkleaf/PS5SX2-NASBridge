@@ -64,6 +64,10 @@ int main(){
     assert(nbindex::save(db.file,legacy));
     Library old;old.file=db.file;old.load();
     assert(old.get(first).played==0 && old.get(first).seconds==77 && old.get(first).favourite);
+    assert(other.get(first).launches==1 && other.get(first).tracked==7);
+    assert(old.get(first).launches==0 && old.get(first).tracked==0);
+    Session again;again.start(first);
+    assert(db.get(first).launches==2 && db.get(first).tracked==7);
     other.source="other";assert(!other.get(second).favourite);
     std::remove(db.file.c_str());
     std::puts("Library verified: 6303 games, 7 filters, original IDs, hidden games, A-Z, playtime and persistence");

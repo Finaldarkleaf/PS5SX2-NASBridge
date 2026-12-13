@@ -74,6 +74,21 @@ struct Discovery {
         auto it=metadata.find(fold(serial));
         return it==metadata.end()?empty:it->second;
     }
+    template<class Game> bool search(const Game& g,const std::string& q)const {
+        const auto& meta=details(g.serial);
+        auto contains=[](const std::string& s,const std::string& term){return fold(s).find(term)!=std::string::npos;};
+        auto colon=q.find(':');
+        if(colon!=std::string::npos) {
+            auto key=q.substr(0,colon),term=trim(q.substr(colon+1));
+            if(term.empty()) return false;
+            if(key=="dev" || key=="developer") return contains(meta.developer,term);
+            if(key=="pub" || key=="publisher") return contains(meta.publisher,term);
+            if(key=="title") return contains(g.title,term);
+            if(key=="serial") return contains(g.serial,term);
+        }
+        return contains(g.title,q)||contains(g.file,q)||contains(g.serial,q)||
+               contains(meta.developer,q)||contains(meta.publisher,q);
+    }
     bool filtered()const{return added || !region.empty() || !language.empty();}
     void clear(){added=false;region.clear();language.clear();}
     std::string caption(std::string name)const {
@@ -128,6 +143,21 @@ struct Home : Discovery {
     std::string active,note;
     int sort=0,row=0,pick=0,count=0;
     unsigned long long bytes=0,seconds=0;
+    int favourites=0,playedCount=0;
+    std::vector<std::pair<unsigned long long,std::string>> leaders;
+    std::string overrideFor(const std::string& title)const {
+        auto it=data.find("region/"+fold(title));
+        return it==data.end()?std::string():it->second;
+    }
+    bool setRegion(const std::string& title,const std::string& value) {
+        if(title.empty()) return false;
+        auto next=data;auto key="region/"+fold(title);
+        if(value.empty()) next.erase(key);
+        else {next[key]=value;next["group"]="1";}
+        if(!commit(std::move(next))) return false;
+        if(!value.empty()) grouped=true;
+        return true;
+    }
     bool grouped=false,open=false,locked=false;
     void load() {
         read("/data/PCSX2/nasbridge-metadata.tsv");
@@ -177,7 +207,7 @@ struct Home : Discovery {
     template<class Entries>
     std::vector<bool> prepare(Entries& all,nblib::Library& db,int keep,bool hidden) {
         if(!scan(all,db)) note="Could not update first-seen history";
-        versions.clear();count=0;bytes=seconds=0;
+        versions.clear();leaders.clear();favourites=playedCount=count=0;bytes=seconds=0;
         std::vector<bool> show(all.size());
         std::vector<nblib::Stat> stats(all.size());
         std::vector<std::string> titles(all.size());
@@ -187,6 +217,14 @@ struct Home : Discovery {
             auto st=stats[i]=db.get(g.path);
             titles[i]=fold(g.title);
             if(g.hidden && !hidden) continue;
+            favourites+=st.favourite;playedCount+=st.order!=0;
+            if(st.seconds && (leaders.size()<5 || st.seconds>=leaders.back().first)) {
+                leaders.emplace_back(st.seconds,g.title);
+                std::sort(leaders.begin(),leaders.end(),[](const auto& a,const auto& b){
+                    return a.first!=b.first?a.first>b.first:a.second<b.second;
+                });
+                if(leaders.size()>5) leaders.pop_back();
+            }
             ++count;bytes+=g.bytes;seconds+=st.seconds;
             show[i]=(db.view!=nblib::ContinuePlaying || nbstate::resumable(g.serial)) && matches(i) && db.visible(st,g.file) && (active.empty() || data.count(key(active,db.id(g.path))));
         }
@@ -205,6 +243,8 @@ struct Home : Discovery {
         if(grouped) for(auto& [title,v]:versions) {
             int selected=std::find(v.begin(),v.end(),keep)!=v.end()?keep:v.front();
             if(!preferred.empty() && !manual) for(int i:v) if(has(i,preferred)) {selected=i;break;}
+            auto specific=overrideFor(title);
+            if(!specific.empty() && !manual) for(int i:v) if(has(i,specific)) {selected=i;break;}
             for(int i:v) show[i]=i==selected;
         }
         manual=false;

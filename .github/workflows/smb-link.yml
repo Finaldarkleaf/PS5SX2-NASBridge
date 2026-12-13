@@ -129,7 +129,7 @@ jobs:
           stop = s.index('  return dirs;', end)
           block = s[end:stop]
           split = block.index('    if (s.mounted)')
-          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"nasbridge-smb-29\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
+          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"nasbridge-smb-30\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
           on_share = "    if (s.url == \"smb://nas\")\n    {\n      status = s.state;\n      if (s.mounted)\n      {\n        report(status + \" - listing folder\");\n        if (DIR* d = opendir(s.mount_point.c_str()))\n        {\n          int count = 0;\n          while (const dirent* e = readdir(d))\n          {\n            const char* ext = strrchr(e->d_name, '.');\n            if (ext && (!strcasecmp(ext, \".iso\") || !strcasecmp(ext, \".chd\"))) ++count;\n          }\n          closedir(d);\n          status += \" - \" + std::to_string(count) + \" ISO/CHD entries in top folder\";\n        }\n        else status += \" - directory open failed, errno \" + std::to_string(errno);\n      }\n    }\n"
           after = '  report(status);\n  sys_notify(status.c_str());\n'
           p.write_text(s[:start] + before + block[:split] + on_share + block[split:] + after + s[stop:])
@@ -191,7 +191,7 @@ jobs:
             LLD_EXTRA+=" --wrap=$name"
           done < "$core/orbis-shims/OrbisNfs.wrap"
           LLD_EXTRA+=" $PWD/client/libsmb2.a"
-          PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG=nasbridge-smb-29 ORBIS_TEST_BUILD=0 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
+          PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG=nasbridge-smb-30 ORBIS_TEST_BUILD=0 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
           test -s upstream/ps5/build-radv/app/eboot.bin
           for symbol in smb2_pread opendir readdir closedir access __wrap_fopen radv_wrap_fclose; do
             grep -E " [Tt] $symbol$" upstream/ps5/build-radv/build/llvm-pie.nm
@@ -209,7 +209,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: ps5sx2-nasbridge-smb-29-eboot
+          name: ps5sx2-nasbridge-smb-30-eboot
           path: upstream/ps5/build-radv/app/eboot.bin
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

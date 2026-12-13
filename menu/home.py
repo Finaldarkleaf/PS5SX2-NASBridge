@@ -238,6 +238,12 @@ edit('if(hub::home().open) {\n        auto& h=hub::home();\n        auto& db=nbl
         auto& db=nblib::library();
         Fonts::AddRoundedRect''')
 Path("/tmp/home_filter.inc").write_text(s[s.index("int App::PositionOf("):s.index("void App::Sound(")])
+assert s.count("bridge::matches(m_games[i],query)")==2
+s=s.replace("bridge::matches(m_games[i],query)","hub::home().search(m_games[i],query)")
+edit('line(590,36,"GAME INFORMATION",accent);','''line(590,36,"GAME INFORMATION",accent);
+        std::string sessions=stat.launches?std::to_string(stat.launches)+" launches    Avg "+nblib::duration(stat.tracked/stat.launches):"No tracked sessions";
+        m_fonts->AddText(ui,Fit(*m_fonts,sessions,34*k,730*k).c_str(),1142*k,1660*k,34*k,dim,.3f,Fonts::Center);''')
+edit('std::string info=stat.order?"Played "', 'std::string info=db.view==nblib::Recent && stat.played>0?"Last played "+nbstate::localStamp(stat.played):stat.order?"Played "')
 app.write_text(s)
 boot=fe.parent/"coreorbis/main-boot.cpp"
 s='#include "../frontend/nb_state.h"\n#include "../frontend/hub.h"\n'+boot.read_text()
@@ -248,7 +254,7 @@ edit('nblib::session().start(s_game_path);','''nbstate::launched=s_game_path;
     hub::resume.clear();
     nbstate::gate.armed=true;
     nbstate::tracing=true;
-    nbstate::trace("Test 29: queued",true);
+    nbstate::trace("Test 30: queued",true);
 
   }
   nblib::session().start(s_game_path);''')

@@ -12,9 +12,13 @@ else if(hub::home().open) {
         bool select=in.cross&&!m_prev.cross;
         if(in.circle || (in.details&&!m_prev.details)) h.open=false;
         else if((in.r1&&!m_prev.r1)||(in.l1&&!m_prev.l1)) {
-            h.page=1-h.page;h.row=0;h.note.clear();
+            h.page=(h.page+(in.r1?1:2))%3;h.row=0;h.note.clear();
+            if(h.page==2) rebuild(keep);
+        } else if(h.page==2) {
+            if(select) {db.view=nblib::Most;h.clear();h.active.clear();rebuild(-1);h.open=false;
+                if(!db.save()){m_note_text="Could not save view";m_note_time=m_time;}}
         } else if((in.up&&!m_prev.up)||(in.down&&!m_prev.down)) {
-            int rows=h.page?6:9;
+            int rows=h.page?7:9;
             h.row=(h.row+(in.down?1:rows-1))%rows;h.note.clear();
         } else if(select || dir) {
             h.note.clear();
@@ -51,6 +55,15 @@ else if(hub::home().open) {
                         Step((m_selected+delta)%n-m_selected);
                         m_scroll=float(m_selected);m_scroll_vel=0;h.open=false;
                     }
+                } else if(h.row==6 && keep>=0) {
+                    auto title=m_games[m_selected].title;
+                    auto value=h.overrideFor(title);
+                    std::vector<std::string> available;
+                    for(int index:h.versions[hub::fold(title)]) for(auto& r:h.areas[index])
+                        if(std::find(available.begin(),available.end(),r)==available.end()) available.push_back(r);
+                    std::sort(available.begin(),available.end());
+                    hub::cycle(value,available,step);
+                    if(h.setRegion(title,value)) rebuild(keep);
                 } else if(h.row==5 && select) {
                     h.clear();h.active.clear();db.view=nblib::All;rebuild(-1);
                 }

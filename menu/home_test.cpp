@@ -44,6 +44,10 @@ int main(){
     std::fputs("SLUS-TEST\tStudio\tPublisher\tGenre\t2005\tJa\n",meta);std::fclose(meta);
     h.read("/tmp/meta19.tsv");
     assert(h.details("slus-test").year=="2005");
+    assert(h.search(a.m_games[16],"dev:studio") && h.search(a.m_games[16],"pub:publisher"));
+    assert(!h.search(a.m_games[16],"pub:studio") && h.search(a.m_games[16],"studio"));
+    assert(h.search(a.m_games[16],"serial:slus-test") && h.search(a.m_games[16],"16.chd"));
+    db.records[id].seconds=180;db.records[id].favourite=true;db.records[id].order=1;
     db.view=ContinuePlaying;
     nbstate::backups["SLUS-TEST"]="older";
     a.ApplyHidden(-1);assert(a.m_games.size()==1 && a.m_index.front()==16);
@@ -53,6 +57,10 @@ int main(){
     assert(h.preference(true,2));
     a.ApplyHidden(16);
     assert(a.m_index.front()==16 && a.m_games.size()==26 && h.count==6302 && h.bytes==999);
+    assert(h.favourites==1 && h.playedCount==1 && h.leaders.size()==1 && h.leaders.front().first==180);
+    assert(h.setRegion("A","Europe"));a.ApplyHidden(8);assert(a.m_index[a.m_selected]==16);
+    hub::Home prefs;prefs.file=h.file;prefs.load();assert(prefs.overrideFor("a")=="Europe");
+    assert(h.setRegion("A",""));
     a.ApplyHidden(8);
     assert(a.m_index[a.m_selected]==8 && h.versions["a"].size()==249);
     h.preferred="Europe";a.ApplyHidden(8);
