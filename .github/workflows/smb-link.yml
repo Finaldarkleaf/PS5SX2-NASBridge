@@ -159,73 +159,7 @@ jobs:
           python3 menu/library.py
           python3 menu/grid.py
           python3 menu/home.py
-          if (llvm-nm-18 -D "$PS5_PAYLOAD_SDK"/target/lib/*.so 2>/dev/null || true) | grep -E ' T statfs
-          clang++-18 -std=c++20 -I/tmp menu/home_test.cpp -o /tmp/test-home
-          /tmp/test-home
-          clang++-18 -std=c++20 menu/grid_test.cpp -o /tmp/test-grid
-          /tmp/test-grid
-          clang++-18 -std=c++20 -I/tmp menu/library_test.cpp -o /tmp/test-library
-          /tmp/test-library
-          echo >> "$core/Makefile.vk"
-          echo 'obj-vk/shim/orbis-shims/OrbisNfs.o: CXXFLAGS += -DORBIS_NFS_WRAP_DIRS -I$(GITHUB_WORKSPACE)/client/include' >> "$core/Makefile.vk"
-          make -C "$core" -f Makefile.vk -j2 obj-vk/pcsx2/MTVU.o obj-vk/pcsx2/SaveState.o obj-vk/frontend/fe_games.o obj-vk/frontend/fe_ps5.o obj-vk/frontend/fe_covers.o obj-vk/frontend/fe_app.o obj-vk/frontend/fe_options.o obj-vk/tests/ctest/core/StubHost.o obj-vk/shim/orbis-shims/OrbisNfs.o obj-vk/pcsx2/GS/Renderers/Common/GSRenderer.o
-      - name: Link and sign experimental executable
-        run: |
-          set -o pipefail
-          export LLD=ld.lld-21
-          export LLD_EXTRA="--no-dynamic-linker -z nodynamic-undefined-weak"
-          core=upstream/ps5/coreorbis
-          # NFS handles remote FILEs first. Forward other closes/flushes to
-          # RADV's memory stream wrappers, which call the real libc functions.
-          llvm-objcopy-18 --redefine-sym __wrap_fclose=radv_wrap_fclose \
-            --redefine-sym __wrap_fflush=radv_wrap_fflush "$PS5_RADV_PLATFORM" platform.a
-          export PS5_RADV_PLATFORM="$PWD/platform.a"
-          nfs="$core/obj-vk/shim/orbis-shims/OrbisNfs.o"
-          # RADV's --defsym redirects these calls straight to local storage.
-          # Supply concrete network-aware entry points and route only their
-          # local fallbacks to the matching platform functions.
-          sed -i 's/    radv_flags+=("--defsym=\$name=ps5_\$name")/    case "$name" in opendir|readdir|closedir|access) ;; *) radv_flags+=("--defsym=$name=ps5_$name") ;; esac/' "$core/link-radv.sh"
-          grep -F 'case "$name" in opendir|readdir|closedir|access)' "$core/link-radv.sh"
-          redirects=()
-          for fn in opendir readdir closedir access; do
-            redirects+=(--redefine-sym "__wrap_$fn=$fn" --redefine-sym "__real_$fn=ps5_$fn")
-          done
-          llvm-objcopy-18 "${redirects[@]}" --redefine-sym __real_fclose=radv_wrap_fclose \
-            --redefine-sym __real_fflush=radv_wrap_fflush "$nfs"
-          while IFS= read -r name || [[ -n "$name" ]]; do
-            [[ -z "$name" || "$name" == \#* ]] && continue
-            [[ "$name" == fclose || "$name" == fflush || "$name" == access ]] && continue
-            LLD_EXTRA+=" --wrap=$name"
-          done < "$core/orbis-shims/OrbisNfs.wrap"
-          LLD_EXTRA+=" $PWD/client/libsmb2.a"
-          PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG=nasbridge-smb-32 ORBIS_TEST_BUILD=0 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
-          test -s upstream/ps5/build-radv/app/eboot.bin
-          for symbol in smb2_pread opendir readdir closedir access __wrap_fopen radv_wrap_fclose; do
-            grep -E " [Tt] $symbol$" upstream/ps5/build-radv/build/llvm-pie.nm
-          done
-          nmfile=upstream/ps5/build-radv/build/llvm-pie.nm
-          for fn in opendir readdir closedir access; do
-            entry=$(awk -v f="$fn" '$3==f && $2~/^[Tt]$/ {print $1}' "$nmfile")
-            localfn=$(awk -v f="ps5_$fn" '$3==f && $2~/^[Tt]$/ {print $1}' "$nmfile")
-            echo "$fn network=$entry local=$localfn"
-            test -n "$entry" && test -n "$localfn" && test "$entry" != "$localfn" || exit 1
-          done
-          llvm-nm-18 -u "$core/obj-vk/frontend/fe_games.o" > frontend-imports.txt
-          for fn in opendir readdir closedir; do
-            grep -E " U $fn$" frontend-imports.txt
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ps5sx2-nasbridge-smb-32-eboot
-          path: upstream/ps5/build-radv/app/eboot.bin
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: link-diagnostics
-          path: link.log
-          if-no-files-found: ignore
- > /tmp/statfs-symbols && test -f "$PS5_PAYLOAD_SDK/target/include/sys/mount.h"; then
+          if (llvm-nm-18 -D "$PS5_PAYLOAD_SDK"/target/lib/*.so 2>/dev/null || true) | grep -E ' T statfs$' > /tmp/statfs-symbols && test -f "$PS5_PAYLOAD_SDK/target/include/sys/mount.h"; then
             sed -i '1i#include <sys/types.h>\n#include <sys/mount.h>\n#define NB_HAS_STATFS 1' "$core/main-boot.cpp"
             echo "Storage preflight enabled"
           else
