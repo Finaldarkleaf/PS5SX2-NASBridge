@@ -2,6 +2,16 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 22 — Deferred resume
+
+[Download Test 22](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49119644965/artifacts/16678751715) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49119644965) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49119644941)
+
+Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. Keep your saves and settings. Extracted SHA-256 is `0d4b23d883a0ce124153ff4f5a7ea0d7ab4acb3906406aa603e03d3b3c4bf7c3`.
+
+Test 21 had a reported black screen on Resume. Test 22 waits until the game executable is running, pauses the VM and attempts one load outside the execution loop. A brief normal startup is expected. Select Cross to resume or Square to start fresh at the shelf prompt. To preserve your current auto-save, highlight Back to shelf in Quick Settings and press Square twice. Cross twice can replace your auto-save.
+
+Automated tests cover startup gating, timeout, cancellation and save handling. PS5 rendering after restore still needs confirmation.
+
 ## Test 21 — Resume lookup and SMB performance comparison
 
 [Download Test 21](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49111706435/artifacts/16674798239) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49111706435) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49111706363)
