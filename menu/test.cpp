@@ -22,7 +22,14 @@ int main() {
     tap(0x40); tap(0x4000); assert(g_orbis_fps_graph==1);
     tap(0x40); tap(0x80); assert(!g_orbis_rumble_on);
     tap(0x40); tap(0x80); assert(g_orbis_rumble_pct==90);
+    for (int i=0;i<15;i++) tap(0x20);
+    assert(g_orbis_rumble_pct==200);
+    for (int i=0;i<25;i++) tap(0x80);
+    assert(g_orbis_rumble_pct==25);
     tap(0x2000); assert(nb_row==-1 && !g_orbis_state_request);
+    open();
+    assert(!press(0x100c00u) && nb_row==-1);
+    press(0);
     open();
     tap(0x10); assert(nb_row==5);
     tap(0x4000); assert(nb_row==-1 && g_orbis_state_request==3);

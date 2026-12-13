@@ -17,6 +17,11 @@ static bool NasBridgeInput(unsigned buttons, unsigned l2, long long now)
         return true;
     }
     int row=nb_row.load();
+    // Pass the return chord through to the existing touchpad edge handler.
+    if (row>=0 && (buttons & 0x100c00u)==0x100c00u) {
+        nb_row.store(-1);
+        return false;
+    }
     if (row<0) {
         if (!chord) return false;
         if (start<0) start=now;
@@ -41,7 +46,7 @@ static bool NasBridgeInput(unsigned buttons, unsigned l2, long long now)
         case 1: g_orbis_overlay_mode.store((std::clamp(g_orbis_overlay_mode.load(),-1,2)+5+delta)%4-1); break;
         case 2: g_orbis_fps_graph.store(!g_orbis_fps_graph.load()); break;
         case 3: nb_vibration.store(!g_orbis_rumble_on.load()); g_orbis_rumble_on.store(nb_vibration.load()); break;
-        case 4: nb_strength.store(std::clamp(nb_strength.load()+10*delta,0,100)); g_orbis_rumble_pct.store(nb_strength.load()); break;
+        case 4: nb_strength.store(std::clamp(nb_strength.load()+10*delta,25,200)); g_orbis_rumble_pct.store(nb_strength.load()); break;
         }
     }
     return true;
