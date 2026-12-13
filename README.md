@@ -2,6 +2,19 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 20 — Automatic saves and Gameplay settings
+
+[Download Test 20](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49109341771/artifacts/16673569523) · [Build and tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49109341771) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49109341747)
+
+Close the app, keep a backup of Test 19 and your saves, and replace only `/data/homebrew/PPSA99203/eboot.bin`. The extracted executable is 41,234,654 bytes with SHA-256 `6f647d139367f400e89e1b5b2ff109b909a91c93016a4526a5b58fbf1d30fd9b`.
+
+- Confirming Back to shelf in Quick Settings saves to a separate `.nb-auto.p2s` file for discs with a serial and CRC. This is enabled by default. A failed save leaves the game paused. Retry or disable Save on return to leave without saving. Closing the app directly skips this step.
+- Launching from the shelf prompts when a state exists for that serial. Cross resumes, Square starts fresh and Circle cancels. Resume and Library → Continue playing compare the newest matching manual slot (1–10) with the automatic save after the actual disc CRC is known. Without a match the game boots normally. Starting fresh and returning to shelf with auto-save enabled replaces the previous auto-save.
+- Hold L2 + Down for two seconds and release. Press R1 four times for Gameplay. Resolution presets change internal resolution only (Performance 2×, Balanced 4×, Quality 6×). Check This game or All games before editing. You can adjust the FPS display, corner, size, graph and shortcuts. Alternative two-second menu shortcuts are L2 + Up and L1 + touchpad click.
+- NASBridge shows average throughput during successful SMB reads and time per successful read alongside cache statistics.
+
+Automated checks passed. Test 19 was reported working on console. Test 20 awaits hardware testing of auto-save, resume and gameplay controls.
+
 ## Test 19 — Discover
 
 [Download Test 19](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49102921789/artifacts/16672065128) · [Build and library tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49102921789) · [SMB tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49102921846)
