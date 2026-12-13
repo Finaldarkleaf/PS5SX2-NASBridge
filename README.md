@@ -2,6 +2,14 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 25 — Verify automatic saves in Quick Settings
+
+[Download Test 25](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49123507059/artifacts/16679842851) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49123507059) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49123507065)
+
+Replace only `/data/homebrew/PPSA99203/eboot.bin`. SHA-256 is `aeb3ce1ad91c8c303b635c64d2ea6b9cd8b69d2d324f8e898f46bce1b8513be0`.
+
+Select Square for a fresh start. During gameplay open Quick Settings and select Create auto-save now. This works independently of Save on return. It checks the saved header and file size, leaving manual slots alone. Select Back to shelf from the same pause to reuse that save. Resume checks both the top-level PCSX2 folder and savestates for an exact automatic filename when loading. If missing, collect `/data/PCSX2/nasbridge-autosave.log`. A freeze during loading still needs `/data/PCSX2/nasbridge-resume.log`. Hardware verification is pending.
+
 ## Test 24 — Explicit resume source
 
 [Download Test 24](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49122160714/artifacts/16679377232) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49122160714) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49122160511)
