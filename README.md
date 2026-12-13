@@ -2,6 +2,22 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 19 — Discover
+
+[Download Test 19](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49102921789/artifacts/16672065128) · [Build and library tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49102921789) · [SMB tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49102921846)
+
+Back up Test 18, close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. The extracted executable is 41,221,822 bytes with SHA-256 `4f11d1ad81973327fd57838e798217d2cc3aae4948926c0134f26c66dd555abf`.
+
+Open R3 → Square → R1 on the shelf. Use Up/Down to choose a row and Left/Right to change it. Circle closes the panel. Circle again on the filtered shelf clears filters.
+
+- Region and Language narrow your current shelf. Unknown means no recognized tag. Language codes such as (En,Ja) come from game name tags or local metadata.
+- Preferred region persists and enables grouping. It selects that region among matching titles when available. Other titles remain visible. Library → Versions lets you switch manually.
+- Recently added lists paths first seen after your first scan, newest scan first. Renames count as additions. Keep `/data/PCSX2/nasbridge-seen.dat` to retain history.
+- Random game selects another game from the current shelf without launching it.
+- R3 shows additional details when supplied in optional UTF-8 `/data/PCSX2/nasbridge-metadata.tsv`. Use one game per line, with tab-separated serial, developer, publisher, genre, year and optional comma-separated language codes. Leave missing fields empty. Restart after editing. No online metadata service is required.
+
+Region sorting was confirmed on Test 18. Test 19 passed automated checks and awaits PS5 testing.
+
 ## Test 18 — Library and Continue Playing
 
 [Download Test 18](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49101217365/artifacts/16670494726) · [Build and library tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49101217365) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49101217322)
