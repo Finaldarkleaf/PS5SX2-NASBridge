@@ -2,6 +2,18 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 21 — Resume lookup and SMB performance comparison
+
+[Download Test 21](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49111706435/artifacts/16674798239) · [Build and checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49111706435) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49111706363)
+
+Close the app and replace only `/data/homebrew/PPSA99203/eboot.bin`. Keep the existing save folders and settings. Extracted SHA-256 is `59bb596f99401b23f7d56ed377ddb52e2ea29c80e0f676ce4e5d655105e8bd53`.
+
+Test 20 received reports of slower gameplay and a missing Resume prompt. Test 21 restores Test 19's SMB read code, removing per-read timing and the corresponding throughput and latency display. Cache and reconnect counters remain. Console comparison is pending.
+
+The shelf now uses the emulator's resolved save directory, including the fallback to `/data/PCSX2`. It checks the last automatic save directly before scanning by serial. The local `nasbridge-last-auto.txt` records the image path and save filename for the prompt. The emulator still checks the actual disc serial and CRC when resuming.
+
+Confirm Back to shelf and look for “Automatic save written”. Reopen the same disc and press Cross to resume. If saving was disabled or the disc lacked a serial or CRC, the notification explains why.
+
 ## Test 20 — Automatic saves and Gameplay settings
 
 [Download Test 20](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49109341771/artifacts/16673569523) · [Build and tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49109341771) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49109341747)
