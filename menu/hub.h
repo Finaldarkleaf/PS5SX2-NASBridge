@@ -8,7 +8,118 @@ inline std::string fold(std::string s) {
     for(char& c:s) if(c>='A' && c<='Z') c+=32;
     return s;
 }
-struct Home {
+struct Details {
+    std::string developer,publisher,genre,year,languages;
+};
+inline std::string trim(std::string s) {
+    s.erase(0,s.find_first_not_of(" \r\n\t"));
+    s.erase(s.find_last_not_of(" \r\n\t")+1);
+    return s;
+}
+inline std::vector<std::string> split(const std::string& s,char sep) {
+    std::vector<std::string> out;
+    size_t pos=0;
+    for(;;) {
+        auto end=s.find(sep,pos);
+        out.push_back(trim(s.substr(pos,end-pos)));
+        if(end==std::string::npos) return out;
+        pos=end+1;
+    }
+}
+inline std::vector<std::string> languages(const std::string& raw) {
+    static const std::unordered_map<std::string,std::string> names={
+        {"en","English"},{"ja","Japanese"},{"fr","French"},{"de","German"},{"es","Spanish"},
+        {"it","Italian"},{"pt","Portuguese"},{"nl","Dutch"},{"ko","Korean"},{"zh","Chinese"},
+        {"ru","Russian"},{"sv","Swedish"},{"no","Norwegian"},{"da","Danish"},{"fi","Finnish"},
+        {"pl","Polish"},{"cs","Czech"},{"hu","Hungarian"},{"ar","Arabic"},{"tr","Turkish"},
+        {"el","Greek"},{"he","Hebrew"},{"th","Thai"},{"ca","Catalan"},{"hr","Croatian"}};
+    std::vector<std::string> out;
+    for(auto& tag:split(raw,',')) {
+        auto it=names.find(fold(tag));
+        if(it!=names.end() && std::find(out.begin(),out.end(),it->second)==out.end()) out.push_back(it->second);
+    }
+    if(out.empty()) out.push_back("Unknown");
+    return out;
+}
+inline void cycle(std::string& value,const std::vector<std::string>& options,int dir) {
+    auto at=std::find(options.begin(),options.end(),value);
+    int pos=at==options.end()?0:int(at-options.begin())+1;
+    int n=int(options.size())+1;
+    pos=(pos+dir+n)%n;
+    value=pos?options[pos-1]:"";
+}
+struct Discovery {
+    std::string region,language,preferred;
+    bool added=false,manual=false,scanned=false;
+    int page=0;
+    std::string history="/data/PCSX2/nasbridge-seen.dat";
+    std::vector<std::string> regions,langs;
+    std::unordered_map<std::string,Details> metadata;
+    std::vector<std::vector<std::string>> areas,speech;
+    std::vector<unsigned long long> batch;
+    void read(const char* path) {
+        FILE* f=std::fopen(path,"rb");
+        if(!f) return;
+        char line[2048];
+        while(std::fgets(line,sizeof(line),f)) {
+            auto v=split(line,'\t');
+            if(v.size()>=5 && !v[0].empty() && v[0][0]!='#')
+                metadata[fold(v[0])]={v[1],v[2],v[3],v[4],v.size()>5?v[5]:""};
+        }
+        std::fclose(f);
+    }
+    const Details& details(const std::string& serial)const {
+        static const Details empty{};
+        auto it=metadata.find(fold(serial));
+        return it==metadata.end()?empty:it->second;
+    }
+    bool filtered()const{return added || !region.empty() || !language.empty();}
+    void clear(){added=false;region.clear();language.clear();}
+    std::string caption(std::string name)const {
+        if(added) name="Recently added";
+        if(!region.empty()) name+=" / "+region;
+        if(!language.empty()) name+=" / "+language;
+        return name;
+    }
+    bool has(int i,const std::string& r)const {
+        return std::find(areas[i].begin(),areas[i].end(),r)!=areas[i].end();
+    }
+    bool matches(int i)const {
+        return (!added || batch[i]>1) && (region.empty() || has(i,region)) &&
+            (language.empty() || std::find(speech[i].begin(),speech[i].end(),language)!=speech[i].end());
+    }
+    template<class Entries> bool scan(const Entries& all,nblib::Library& db) {
+        if(scanned && batch.size()==all.size()) return true;
+        scanned=true;
+        nbindex::Map seen;
+        struct stat st{};
+        bool ok=stat(history.c_str(),&st)==0?nbindex::load(history,seen):errno==ENOENT;
+        unsigned long long generation=1;
+        for(auto& [id,value]:seen) {
+            unsigned long long v=0;
+            if(std::sscanf(value.c_str(),"%llu",&v)!=1 || v>1000000000) ok=false;
+            generation=std::max(generation,v+1);
+        }
+        batch.resize(all.size());areas.resize(all.size());speech.resize(all.size());
+        std::unordered_set<std::string> rs,ls;
+        bool changed=false;
+        for(auto& e:all) {
+            auto& g=e.game;int i=e.index;
+            auto [it,fresh]=seen.emplace(db.id(g.path),std::to_string(generation));
+            changed|=fresh;
+            batch[i]=1;
+            if(ok) std::sscanf(it->second.c_str(),"%llu",&batch[i]);
+            areas[i]=split(g.region.empty()?"Unknown":g.region,',');
+            speech[i]=languages(g.extra+","+details(g.serial).languages);
+            for(auto& r:areas[i]) if(!r.empty()) rs.insert(r);
+            for(auto& l:speech[i]) ls.insert(l);
+        }
+        regions.assign(rs.begin(),rs.end());langs.assign(ls.begin(),ls.end());
+        std::sort(regions.begin(),regions.end());std::sort(langs.begin(),langs.end());
+        return ok && (!changed || nbindex::save(history,seen));
+    }
+};
+struct Home : Discovery {
     std::string file="/data/PCSX2/nasbridge-collections.dat";
     nbindex::Map data;
     std::vector<std::string> names;
@@ -18,11 +129,13 @@ struct Home {
     unsigned long long bytes=0,seconds=0;
     bool grouped=false,open=false,locked=false;
     void load() {
+        read("/data/PCSX2/nasbridge-metadata.tsv");
         struct stat st{};
         if(stat(file.c_str(),&st)) {locked=errno!=ENOENT;return;}
         if(!nbindex::load(file,data)) {locked=true;return;}
         for(auto& [key,val]:data) {
             if(key=="sort" && val.size()==1 && val[0]>='0' && val[0]<='3') sort=val[0]-'0';
+            if(key=="preferred") preferred=val;
             if(key=="group") grouped=val=="1";
             if(key[0]=='@') names.push_back(key.substr(1));
         }
@@ -62,6 +175,7 @@ struct Home {
     }
     template<class Entries>
     std::vector<bool> prepare(Entries& all,nblib::Library& db,int keep,bool hidden) {
+        if(!scan(all,db)) note="Could not update first-seen history";
         versions.clear();count=0;bytes=seconds=0;
         std::vector<bool> show(all.size());
         std::vector<nblib::Stat> stats(all.size());
@@ -73,10 +187,11 @@ struct Home {
             titles[i]=fold(g.title);
             if(g.hidden && !hidden) continue;
             ++count;bytes+=g.bytes;seconds+=st.seconds;
-            show[i]=db.visible(st,g.file) && (active.empty() || data.count(key(active,db.id(g.path))));
+            show[i]=matches(i) && db.visible(st,g.file) && (active.empty() || data.count(key(active,db.id(g.path))));
         }
         std::sort(all.begin(),all.end(),[&](const auto& a,const auto& b) {
             int i=a.index,j=b.index;
+            if(added && batch[i]!=batch[j]) return batch[i]>batch[j];
             auto x=db.rank(stats[i]),y=db.rank(stats[j]);
             if(x!=y) return x>y;
             if(sort==1 && a.game.region!=b.game.region) return a.game.region<b.game.region;
@@ -88,8 +203,10 @@ struct Home {
             versions[titles[e.index]].push_back(e.index);
         if(grouped) for(auto& [title,v]:versions) {
             int selected=std::find(v.begin(),v.end(),keep)!=v.end()?keep:v.front();
+            if(!preferred.empty() && !manual) for(int i:v) if(has(i,preferred)) {selected=i;break;}
             for(int i:v) show[i]=i==selected;
         }
+        manual=false;
         return show;
     }
 };

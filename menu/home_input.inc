@@ -11,12 +11,50 @@ else if(hub::home().open) {
         int dir=(in.right&&!m_prev.right)-(in.left&&!m_prev.left);
         bool select=in.cross&&!m_prev.cross;
         if(in.circle || (in.details&&!m_prev.details)) h.open=false;
-        else if((in.up&&!m_prev.up)||(in.down&&!m_prev.down)) {
-            h.row=(h.row+(in.down?1:8))%9;h.note.clear();
+        else if((in.r1&&!m_prev.r1)||(in.l1&&!m_prev.l1)) {
+            h.page=1-h.page;h.row=0;h.note.clear();
+        } else if((in.up&&!m_prev.up)||(in.down&&!m_prev.down)) {
+            int rows=h.page?6:9;
+            h.row=(h.row+(in.down?1:rows-1))%rows;h.note.clear();
         } else if(select || dir) {
             h.note.clear();
             int step=dir<0?-1:1;
-            if(h.row==0 && select && keep>=0) {
+            if(h.page) {
+                if(h.row<2) {
+                    if(h.row==0) hub::cycle(h.region,h.regions,step);
+                    else hub::cycle(h.language,h.langs,step);
+                    rebuild(-1);
+                } else if(h.row==2) {
+                    auto pref=h.preferred;
+                    hub::cycle(pref,h.regions,step);
+                    auto next=h.data;
+                    if(pref.empty()) next.erase("preferred");
+                    else {next["preferred"]=pref;next["group"]="1";}
+                    if(h.commit(std::move(next))) {
+                        h.preferred=pref;
+                        if(!pref.empty()) h.grouped=true;
+                        rebuild(keep);
+                    }
+                } else if(h.row==3 && select) {
+                    h.added=!h.added;
+                    db.view=nblib::All;h.active.clear();rebuild(-1);
+                    if(m_games.empty()) h.note="No new matches since the first scan";
+                    else h.open=false;
+                } else if(h.row==4 && select) {
+                    int n=int(m_games.size());
+                    if(!n) h.note="No matching games";
+                    else {
+                        query.clear();hits=hit=0;m_held=0;
+                        auto seed=uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
+                        seed^=seed>>12;seed^=seed<<25;seed^=seed>>27;
+                        int delta=n>1?1+int((seed*2685821657736338717ULL)%(n-1)):0;
+                        Step((m_selected+delta)%n-m_selected);
+                        m_scroll=float(m_selected);m_scroll_vel=0;h.open=false;
+                    }
+                } else if(h.row==5 && select) {
+                    h.clear();h.active.clear();db.view=nblib::All;rebuild(-1);
+                }
+            } else if(h.row==0 && select && keep>=0) {
                 auto& game=m_games[m_selected];
                 if(!game.damaged.empty() || game.serial.empty()) h.note="Readable disc with serial required";
                 else if(BiosReady()) {
@@ -27,7 +65,7 @@ else if(hub::home().open) {
                 } else h.open=false;
             } else if((h.row==1 || h.row==8) && select) {
                 db.view=h.row==1?nblib::Recent:nblib::All;
-                h.active.clear();rebuild(-1);h.open=false;
+                h.clear();h.active.clear();rebuild(-1);h.open=false;
                 if(!db.save()){m_note_text="Could not save view";m_note_time=m_time;}
             } else if(h.row==2) {
                 if(h.preference(h.grouped,(h.sort+4+step)%4)) rebuild(keep);
@@ -37,7 +75,7 @@ else if(hub::home().open) {
                 auto& v=h.versions[hub::fold(m_games[m_selected].title)];
                 if(v.size()>1) {
                     int pos=int(std::find(v.begin(),v.end(),keep)-v.begin());
-                    rebuild(v[(pos+step+int(v.size()))%int(v.size())]);
+                    h.manual=true;rebuild(v[(pos+step+int(v.size()))%int(v.size())]);
                 }
             } else if(h.row==5 && select) {
                 h.open=false;
@@ -51,7 +89,7 @@ else if(hub::home().open) {
                 else if(h.row==6 && keep>=0) {
                     if(h.toggle(id)) {rebuild(keep);h.note="Membership updated";}
                 } else if(h.row==7) {
-                    db.view=nblib::All;h.active=h.current();rebuild(-1);h.open=false;
+                    h.added=false;db.view=nblib::All;h.active=h.current();rebuild(-1);h.open=false;
                 }
             }
         }

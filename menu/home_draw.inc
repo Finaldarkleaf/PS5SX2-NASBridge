@@ -6,7 +6,8 @@ if(hub::home().open) {
         auto label=[&](float x,float y,float px,float width,const std::string& s,uint32_t color){
             m_fonts->AddText(ui,Fit(*m_fonts,s,px*k,width*k).c_str(),x*k,y*k,px*k,color,0.3f);
         };
-        label(610,365,60,2200,"Library",white);
+        label(610,365,60,2200,h.page?"Discover":"Library",white);
+        label(2420,365,38,830,h.page?"L1   Library":"R1   Discover",accent);
         label(610,470,39,2550,std::to_string(h.count)+" games       "+SizeText(h.bytes)+"       "+nblib::duration(h.seconds)+" played",dim);
         if(n) sprite(m_selected,610*k,615*k,670*k,952*k);
         std::string version="No game",member=h.current();
@@ -26,6 +27,17 @@ if(hub::home().open) {
             label(1410,y,42,740,title,active?ink:white);
             label(2180,y,38,1000,value,active?ink:dim);
         };
+        if(h.page) {
+            row(0,"Region",h.region.empty()?"All regions":h.region);
+            row(1,"Language",h.language.empty()?"All languages":h.language);
+            row(2,"Preferred region",h.preferred.empty()?"No preference":h.preferred);
+            row(3,"Recently added",h.added?"On":"Off");
+            row(4,"Random game","Select from this shelf");
+            row(5,"Clear filters","Show all games");
+            label(1410,1430,42,1730,std::to_string(n)+" matches on shelf",accent);
+            label(1410,1530,35,1730,"A preferred region enables title grouping.",dim);
+            label(1410,1610,35,1730,"Languages come from tags and local metadata.",dim);
+        } else {
         row(0,"Continue playing",n?"Newest slot or normal boot":"Select a game first");
         row(1,"Recently played","Newest first");
         row(2,"Sort by",hub::sorts[h.sort]);
@@ -35,6 +47,7 @@ if(hub::home().open) {
         row(6,"Membership",member);
         row(7,"Open collection",h.current());
         row(8,"All games","Clear filters");
+        }
         label(610,1810,38,2570,h.note.empty()?"Up / Down   Navigate      Left / Right   Change      Cross   Select      Circle   Close":h.note,accent);
     }
     if(gridui::info && n)

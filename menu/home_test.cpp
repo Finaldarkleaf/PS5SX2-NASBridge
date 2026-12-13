@@ -3,7 +3,7 @@
 #include "grid.h"
 #include <cassert>
 extern "C" unsigned long long nb_library_id(){return 42;}
-struct GameInfo {std::string path,file,title;bool hidden=false;std::string region;uint64_t bytes=0;};
+struct GameInfo {std::string path,file,title;bool hidden=false;std::string region;uint64_t bytes=0;std::string extra,serial;};
 struct Slot {int original;};
 struct Shelved {GameInfo game;Slot slot;int index;};
 struct Covers {void SetSelected(int){}};
@@ -33,16 +33,37 @@ int main(){
         a.m_slots.push_back({i});a.m_index.push_back(i);
     }
     auto& h=hub::home();
+    h.history="/tmp/seen19.dat";std::remove(h.history.c_str());
     h.file="/tmp/home18.dat";std::remove(h.file.c_str());
     auto id=db.id(a.m_games[16].path);
     a.m_games[16].bytes=999;
     a.m_games[16].region="Europe";
+    a.m_games[16].extra="En,Fr, Rev 1";
+    a.m_games[16].serial="SLUS-TEST";
+    auto meta=std::fopen("/tmp/meta19.tsv","wb");
+    std::fputs("SLUS-TEST\tStudio\tPublisher\tGenre\t2005\tJa\n",meta);std::fclose(meta);
+    h.read("/tmp/meta19.tsv");
+    assert(h.details("slus-test").year=="2005");
     assert(h.create("Racing",id));
     assert(h.preference(true,2));
     a.ApplyHidden(16);
     assert(a.m_index.front()==16 && a.m_games.size()==26 && h.count==6302 && h.bytes==999);
     a.ApplyHidden(8);
     assert(a.m_index[a.m_selected]==8 && h.versions["a"].size()==249);
+    h.preferred="Europe";a.ApplyHidden(8);
+    assert(a.m_index[a.m_selected]==16);
+    h.manual=true;a.ApplyHidden(8);assert(a.m_index[a.m_selected]==8);
+    h.region="Europe";h.language="Japanese";a.ApplyHidden(-1);
+    assert(a.m_games.size()==1 && a.m_index[0]==16);
+    h.language="English";a.ApplyHidden(-1);assert(a.m_games.size()==1);
+    h.language="German";a.ApplyHidden(-1);assert(a.m_games.empty());
+    h.clear();h.preferred.clear();h.added=true;a.ApplyHidden(-1);
+    assert(a.m_games.empty());
+    a.m_games.push_back({"/new.iso","new.iso","New"});
+    a.m_slots.push_back({6303});a.m_index.push_back(6303);
+    a.ApplyHidden(-1);assert(a.m_games.size()==1 && a.m_index[0]==6303);
+    h.scanned=false;a.ApplyHidden(-1);assert(a.m_games.size()==1);
+    h.clear();
     h.active=h.current();a.ApplyHidden(-1);
     assert(a.m_games.size()==1 && a.m_index[0]==16);
     hub::Home other;other.file=h.file;other.load();
@@ -58,5 +79,5 @@ int main(){
     std::remove(path(10).c_str());
     auto v=gridui::Page(2,0).visible(a.m_index,0);
     assert(v.size()==56 && v.back()==a.m_index[55]);
-    puts("Home verified: grouping, collections, slot lookup, preload, 6303 entries");
+    puts("Discovery verified: tags, metadata, preferences, new arrivals, grouping, collections, slot lookup, preload, 6303 entries");
 }
