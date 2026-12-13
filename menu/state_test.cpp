@@ -56,7 +56,13 @@ int main() {
     assert(nbstate::verify(automatic+".bak"));
     nbstate::refresh();
     assert(nbstate::inspect("game","SLUS-21059"));
-    assert(nbstate::recoveryPath(automatic,"")==automatic+".bak");
+    assert(nbstate::history.size()==2);
+    assert(nbstate::recoveryPath(automatic,"")==nbstate::previous);
+    auto initial=nbstate::previous;
+    nbstate::focus(1);
+    assert(initial!=nbstate::previous && nbstate::recoveryPath(automatic,"")==nbstate::previous);
+    assert((initial==automatic+".bak" && nbstate::previous==automatic+".bak2") ||
+           (initial==automatic+".bak2" && nbstate::previous==automatic+".bak"));
     assert(nbstate::recoveryPath(base+"other.nb-auto.p2s","").empty());
     assert(!nbstate::erasePrimary("SLUS-21059"));
     nbstate::deleting=true;
