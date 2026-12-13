@@ -1,6 +1,18 @@
 # PS5SX2-NASBridge
 
-Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. Hardware validation of SMB playback and NFS regression testing are pending.
+Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. NFS regression testing and Test 8 hardware validation remain pending.
+
+## Test 8 — controller and shelf navigation
+
+[Download the Test 8 executable](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49043582939/artifacts/16645873821) · [Build log](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49043582939)
+
+Keep Test 7 for rollback. Close the emulator, replace only the executable and retain the same SMB configuration. The extracted Test 8 file is 41,044,254 bytes with SHA-256 `faff268b4342404988ac6c862416746d6c67925b93f55e3868b0b91f747221f2`.
+
+- Hold L1 and R1 and click the touchpad to return to the shelf. The game still flushes saves before requesting a restart. The executable path now uses `/app0/eboot.bin` as in [upstream's self-exec fix](https://github.com/Swordpdf/PS5SX2/commit/105db9ff).
+- Hold L2 and D-pad Down for two seconds for Quick Settings. The game continues running. Pause in the game first if needed. Up and Down select a row, Left and Right change settings, Circle closes the panel and Cross selects Back to Shelf.
+- The panel adjusts the filter, performance overlay, FPS graph, vibration and strength for the running session. Use Square on the shelf for full settings. The existing web page is still available by QR code.
+
+For console validation, save in-game, open and close the panel, check input returns, use the return shortcut and launch a second SMB game.
 
 ## SMB Test 7
 
@@ -14,7 +26,7 @@ Use the new executable above and edit [ps5sx2-smb.ini](ps5sx2-smb.ini) locally. 
 
 Test 6 mounted a guest share on PS5 over SMB 2.1, then the emulator reported directory open error 45. Test 7 routes directory calls and access checks through the network layer before local RADV fallback. Compare the raw SMB entry count and top-level ISO/CHD count in the status file. The raw count can include folders and other files.
 
-Test 7 checks socket readiness before reads and returns control after each complete reply chain. The status distinguishes a share error from acceptance. Host tests run on normal and forced-blocking sockets. Console testing remains pending.
+Test 7 checks socket readiness before reads and returns control after each complete reply chain. The status distinguishes a share error from acceptance. Host tests run on normal and forced-blocking sockets. The Test 7 shelf and gameplay were confirmed on PS5.
 
 Use a numeric IPv4 address for the server. Test 7 uses the PS5 IPv4 resolver from NASBridge Library and reports connection stages in the status file. Each guest connection attempt has a three-second poll deadline. The host tests include a server that accepts TCP but never replies to SMB negotiation.
 
