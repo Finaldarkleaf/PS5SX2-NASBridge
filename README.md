@@ -2,6 +2,16 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 12 and NFS regression checks still need console validation.
 
+## Test 13 — persistent game index
+
+[Download Test 13](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49092183636/artifacts/16667062392) · [Build and index checks](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49092183636) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49092183559)
+
+Close the app, back up the current executable and replace only `/data/homebrew/PPSA99203/eboot.bin`. Keep the SMB INI and existing CHD cache. The extracted executable is 41,119,278 bytes with SHA-256 `ddf6b6fe2d3cfad920f41e05ab4e1d9a8a76131139834c4a6afd7364ba229e51`.
+
+The first shelf scan builds `chd-serials.txt.nb13` beside the existing serial cache and can reuse legacy compressed-image serials. Subsequent launches list folders to detect additions and removals. The index matches path, file ID, size and modification time, plus the SMB location for SMB games. Images without a serial are retried. Settings and patch discovery are batched for games without individual settings files.
+
+Compare two launches of the same library. Look for `[NASBridge] index` and the frontend scan time in the log. Check game count, Triangle search, badges, hidden titles and launching a game. The 6,303-entry host test uses simulated metadata. Console startup times remain unmeasured.
+
 ## Test 12 — SMB diagnostics and interrupted reads
 
 [Download Test 12](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49070585835/artifacts/16658062632) · [Build](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49070585835) · [Samba tests](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49070719573)
