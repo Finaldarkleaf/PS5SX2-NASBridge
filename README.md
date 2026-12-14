@@ -2,6 +2,12 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 48 — SMB read recovery
+
+A replacement session is shared only after reopening the image, checking file identity, size and timestamps, and successfully retrying the interrupted read at its original offset. After a failed reconnect, new server reads wait for the next request after a five-second cooldown. Cached reads can still work. A changed image requires a game restart. A long outage may still stop a game if it cannot handle a failed disc read.
+
+Under Quick Settings → NASBridge, SMB session reports the last observed state (no background probes). Square saves diagnostics including cooldown deferrals. Test 48 keeps the existing read-only streaming and cache sizes. RetroAchievements remains Casual only.
+
 ## Test 47 — Casual achievement summaries
 
 RetroAchievements runs in **Casual mode only**. Hardcore is disabled. The shelf shows the last known percentage on covers after playing signed in. R3 Game Information shows counts, points and the most recent dated unlock. These are local snapshots grouped by account and disc serial, so progress earned elsewhere may be stale until you play again. Local nb-ra-*.txt files contain totals and the latest title. They do not store credentials.

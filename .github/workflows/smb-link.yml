@@ -6,6 +6,7 @@ on:
       - '.github/workflows/smb-link.yml'
       - 'smb/stream.patch'
       - 'smb/cache.py'
+      - 'smb/recovery_test.cpp'
       - 'menu/**'
 permissions:
   contents: read
@@ -13,7 +14,7 @@ permissions:
 jobs:
   compile:
     env:
-      NB_BUILD: nasbridge-smb-47
+      NB_BUILD: nasbridge-smb-48
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -135,7 +136,7 @@ jobs:
           stop = s.index('  return dirs;', end)
           block = s[end:stop]
           split = block.index('    if (s.mounted)')
-          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"nasbridge-smb-47\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
+          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"nasbridge-smb-48\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
           on_share = "    if (s.url == \"smb://nas\")\n    {\n      status = s.state;\n      if (s.mounted)\n      {\n        report(status + \" - listing folder\");\n        if (DIR* d = opendir(s.mount_point.c_str()))\n        {\n          int count = 0;\n          while (const dirent* e = readdir(d))\n          {\n            const char* ext = strrchr(e->d_name, '.');\n            if (ext && (!strcasecmp(ext, \".iso\") || !strcasecmp(ext, \".chd\"))) ++count;\n          }\n          closedir(d);\n          status += \" - \" + std::to_string(count) + \" ISO/CHD entries in top folder\";\n        }\n        else status += \" - directory open failed, errno \" + std::to_string(errno);\n      }\n    }\n"
           after = '  report(status);\n  sys_notify(status.c_str());\n'
           s = s[:start] + before + block[:split] + on_share + block[split:] + after + s[stop:]
@@ -152,6 +153,9 @@ jobs:
           clang++-18 -std=c++20 -O2 menu/index_test.cpp -o /tmp/index-test
           /tmp/index-test
           python3 smb/cache.py
+          sed -n '/^static int SmbRead(/,/^}/p' upstream/ps5/coreorbis/orbis-shims/OrbisNfs.cpp > /tmp/recovery.inc
+          clang++-18 -std=c++20 -I/tmp smb/recovery_test.cpp -o /tmp/smb-recovery-test
+          /tmp/smb-recovery-test
           python3 menu/index.py
           clang++-18 -std=c++20 -O2 -Iupstream/ps5/frontend menu/preview_test.cpp upstream/ps5/frontend/fe_text.cpp -o /tmp/test-preview
           /tmp/test-preview
@@ -255,7 +259,7 @@ jobs:
           sha256sum eboot-console-ready.elf > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: nasbridge-smb-47-console-elf-inspection
+          name: nasbridge-smb-48-console-elf-inspection
           path: |
             upstream/ps5/build-radv/build/eboot-console-ready.elf
             upstream/ps5/build-radv/build/elf-report.txt
@@ -263,7 +267,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: ps5sx2-nasbridge-smb-47-eboot
+          name: ps5sx2-nasbridge-smb-48-eboot
           path: upstream/ps5/build-radv/app/eboot.bin
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
