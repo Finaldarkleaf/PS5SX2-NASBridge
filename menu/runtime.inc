@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../frontend/fe_options.h"
-#include "../frontend/NBProtect.h"
 #include "Achievements.h"
 #include "NBRecord.h"
 #include "MTGS.h"
@@ -98,21 +97,20 @@ static std::string NbPinFile(unsigned game) {
 }
 static bool NbWritePins(unsigned game) {
     auto name=NbPinFile(game),tmp=name+".tmp";
-    if(!game && !nbprotect::protect(name,true)) return false;
     FILE* f=std::fopen(tmp.c_str(),"wb");
     if(!f) return false;
     bool ok=true;
     if(!game) ok=std::fprintf(f,"%d %d %d %d %d %d %d %d %d\n",nb::pinCorner.load(),nb::pinScale.load(),nbOpacity,nbBars,nbShow,nbCompact,nbFade,nbHide,nbra::toast.load())>0;
     else for(auto id:nbPins.ids) ok&=std::fprintf(f,"%u\n",id)>0;
     if(std::fclose(f)!=0 || !ok) return false;
-    if(std::rename(tmp.c_str(),name.c_str())==0) {if(!game) nbprotect::protect(name,true);return true;}
+    if(std::rename(tmp.c_str(),name.c_str())==0) return true;
     // Some filesystems refuse to rename over an existing destination.
     auto backup=name+".bak";
     if(std::rename(name.c_str(),backup.c_str())!=0) return false;
     if(std::rename(tmp.c_str(),name.c_str())!=0) {
         std::rename(backup.c_str(),name.c_str());return false;
     }
-    std::remove(backup.c_str());if(!game) nbprotect::protect(name,true);return true;
+    std::remove(backup.c_str());return true;
 }
 static FILE* NbReadPins(unsigned game) {
     auto name=NbPinFile(game),backup=name+".bak";
@@ -124,7 +122,6 @@ static void NbPrefs() {
     static bool done=false;
     if(done) return;
     done=true;
-    nbprotect::protect(NbPinFile(0),true);
     if(FILE* f=NbReadPins(0)) {
         char buf[32]={};
         if(std::fgets(buf,sizeof(buf),f) && std::strlen(buf)>=7 &&
@@ -313,7 +310,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 50 timed save "+serial,true);
+                nbstate::report("Test 49 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -488,7 +485,7 @@ static void NbLoop()
     const int shortcuts=game.stem.empty()?7:8;
     int cheatFilter=0;
     std::vector<int> cheats;
-    auto rowCount=[&]{return page==0?shortcuts+2:page==5?std::max(1,int(progress.visible.size())):page==6?int(cheats.size())+1:page==1?10:page<4?1:page==4?22:int(pages[page].rows.size());};
+    auto rowCount=[&]{return page==0?shortcuts+2:page==5?std::max(1,int(progress.visible.size())):page==6?int(cheats.size())+1:page==1?10:page<4?1:page==4?19:int(pages[page].rows.size());};
     auto draw=[&]{
         nb::Frame f;
         auto& p=pages[page];
@@ -583,15 +580,9 @@ static void NbLoop()
             constexpr const char* styles[]={"Full","Compact","Off"};
             add(17,"Auto-hide tracker",timers[nbHide]);
             add(18,"RA unlock pop-up",styles[nbra::toast.load()]);
-            add(19,"Settings backup v1",nbprotect::status());
-            add(20,"Reset display options",global?"All games":"This game");
-            add(21,"Reset tracker options","All games");
             add(8,"Auto-resume (all games)",nbstate::skip?"On":"Off");
-            f.hint=row>=19?"Cross   Select":"Left / Right   Change      Cross   Select";
-            if(msg.empty()) f.status=row==19?"Cross checks global, game and tracker backups. Saves are separate.":
-                row==20?"Reset resolution scale, FPS overlay, graph, size and position. Relaunch to apply.":
-                row==21?"Restore tracker and unlock pop-up defaults. Keep pinned goals.":
-                row==18?"Casual only. Compact shows the badge, title and points. Sound is separate.":
+            f.hint="Left / Right   Change      Cross   Select";
+            if(msg.empty()) f.status=row==18?"Casual only. Compact shows the badge, title and points. Sound is separate.":
                 row==17?"Progress updates or resuming from Quick Settings bring hidden pins back.":
                 row>=10?"All games. Pin up to three goals with R3 in Achievements.":row==0?"Separate automatic save. Manual slots stay untouched.":
                 row==1?"Changes internal resolution only. Relaunch if needed.":
@@ -670,7 +661,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 50: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 49: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -821,7 +812,7 @@ static void NbLoop()
             bool ok=false;
             if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
                 auto stats=OrbisNfs::GetStats();
-                int written=fprintf(out,"nasbridge-smb-50\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
+                int written=fprintf(out,"nasbridge-smb-49\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
                     unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
                     (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
                     nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));
@@ -831,38 +822,7 @@ static void NbLoop()
         } else if(page==4 && (k==32 || k==128 || k==0x4000)) {
             int step=k==128?-1:1;
             bool ok=true;
-            if(row>=19) {
-                if(k!=0x4000) {draw();continue;}
-                if(row==19) {
-                    nbprotect::warning=false;
-                    nbprotect::protect(paths.gs_ini);
-                    if(!game.stem.empty()) nbprotect::protect(s_game_ini_path);
-                    nbprotect::protect(NbPinFile(0),true);
-                    msg=nbprotect::warning?"Check settings files or free space. Backup unavailable.":
-                        nbprotect::recovered?"Recovery detected. Relaunch to apply restored settings.":"Existing settings checked. Backup format v1.";
-                } else if(armed!=800+row) {
-                    confirm=800+row;
-                    msg=row==21?"Cross again to reset tracker options for all games":
-                        global?"Cross again to reset global display options":"Cross again to reset this game's display options";
-                } else if(row==20) {
-                    std::vector<fe::settings::Change> reset;
-                    for(auto key:{"upscale_multiplier","PS5SX2/Overlay","PS5SX2/NBCorner","PS5SX2/NBSize","PS5SX2/FpsGraph"})
-                        reset.push_back({fe::settings::Change::Unset,key,{}});
-                    ok=sheet.NbDisplayReset(reset);
-                    if(ok) {build();msg="Display options reset. Relaunch to apply.";}
-                } else {
-                    int old[]={nb::pinCorner.load(),nb::pinScale.load(),nbOpacity,nbBars,nbShow,nbCompact,nbFade,nbHide,nbra::toast.load()};
-                    auto setPrefs=[](const int* v) {
-                        nb::pinCorner=v[0];nb::pinScale=v[1];nbOpacity=v[2];nbBars=v[3];
-                        nbShow=v[4];nbCompact=v[5];nbFade=v[6];nbHide=v[7];nbra::toast=v[8];
-                    };
-                    const int defaults[]={3,1,2,1,1,0,0,0,0};
-                    setPrefs(defaults);
-                    ok=NbWritePins(0);
-                    if(!ok) setPrefs(old);
-                    else {nbLastLine.clear();msg="Tracker options reset. Pins preserved.";}
-                }
-            } else if(row>=10) {
+            if(row>=10) {
                 if(row==10) nb::pinCorner=nb::wrap(nb::pinCorner.load()+step,4);
                 if(row==11) nb::pinScale=nb::wrap(nb::pinScale.load()+step,3);
                 if(row==12) nbOpacity=nb::wrap(nbOpacity+step,4);

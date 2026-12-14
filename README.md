@@ -1,5 +1,7 @@
 # PS5SX2-NASBridge
 
+[Install Test 51 alongside PS5SX2](pack/INSTALL.md) · Console validation pending. Earlier replacement instructions apply only to older builds.
+
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
 ## Test 50 — Settings protection

@@ -7,13 +7,14 @@ on:
       - 'smb/stream.patch'
       - 'smb/cache.py'
       - 'menu/**'
+      - 'pack/**'
 permissions:
   contents: read
   actions: read
 jobs:
   compile:
     env:
-      NB_BUILD: nasbridge-smb-50
+      NB_BUILD: nasbridge-smb-51
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -31,7 +32,7 @@ jobs:
           cp /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list.d/llvm21.list "$RUNNER_TEMP/apt-sources/"
           apt_options=(-o Dir::Etc::sourceparts="$RUNNER_TEMP/apt-sources" -o Acquire::Retries=3)
           sudo apt-get "${apt_options[@]}" update
-          sudo apt-get "${apt_options[@]}" install -y clang-18 lld-21 lld-18 llvm-18 libclang-rt-18-dev cmake ninja-build unzip zlib1g-dev
+          sudo apt-get "${apt_options[@]}" install -y clang-18 lld-21 lld-18 llvm-18 libclang-rt-18-dev cmake ninja-build unzip zlib1g-dev python3-pil
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
       - name: Retrieve pinned emulator
         run: |
@@ -135,7 +136,7 @@ jobs:
           stop = s.index('  return dirs;', end)
           block = s[end:stop]
           split = block.index('    if (s.mounted)')
-          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"nasbridge-smb-50\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
+          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"nasbridge-smb-51\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
           on_share = "    if (s.url == \"smb://nas\")\n    {\n      status = s.state;\n      if (s.mounted)\n      {\n        report(status + \" - listing folder\");\n        if (DIR* d = opendir(s.mount_point.c_str()))\n        {\n          int count = 0;\n          while (const dirent* e = readdir(d))\n          {\n            const char* ext = strrchr(e->d_name, '.');\n            if (ext && (!strcasecmp(ext, \".iso\") || !strcasecmp(ext, \".chd\"))) ++count;\n          }\n          closedir(d);\n          status += \" - \" + std::to_string(count) + \" ISO/CHD entries in top folder\";\n        }\n        else status += \" - directory open failed, errno \" + std::to_string(errno);\n      }\n    }\n"
           after = '  report(status);\n  sys_notify(status.c_str());\n'
           s = s[:start] + before + block[:split] + on_share + block[split:] + after + s[stop:]
@@ -168,6 +169,7 @@ jobs:
           python3 menu/home.py
           python3 menu/ra_identity.py "$NB_BUILD"
           python3 menu/account.py
+          python3 pack/identity.py
           (
             cd upstream
             export CXX=clang++-18
@@ -257,16 +259,18 @@ jobs:
           sha256sum eboot-console-ready.elf > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: nasbridge-smb-50-console-elf-inspection
+          name: nasbridge-smb-51-console-elf-inspection
           path: |
             upstream/ps5/build-radv/build/eboot-console-ready.elf
             upstream/ps5/build-radv/build/elf-report.txt
             upstream/ps5/build-radv/build/SHA256SUMS
           if-no-files-found: error
+      - name: Package and test side-by-side installer
+        run: bash pack/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: ps5sx2-nasbridge-smb-50-eboot
-          path: upstream/ps5/build-radv/app/eboot.bin
+          name: PS5SX2-NASBridge-Test-51
+          path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
