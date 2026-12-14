@@ -13,7 +13,7 @@
 #endif
 #define ROOT DATA "/homebrew"
 #define APP ROOT "/PPSA99203"
-#define STAGE ROOT "/.nb-101rc4-stage"
+#define STAGE ROOT "/.nb-101rc5-stage"
 #ifndef RESTORE
 struct Asset { const char *path; const unsigned char *start, *end; };
 #include "manifest.h"
@@ -65,7 +65,7 @@ static int result(int code,const char *msg) {
     const char *op="install";
 #endif
     char line[320];
-    int n=snprintf(line,sizeof line,"NASBridge 1.0.1 RC4 %s [%d] %s\n",op,code,msg);
+    int n=snprintf(line,sizeof line,"NASBridge 1.0.1 RC5 %s [%d] %s\n",op,code,msg);
     fputs(line,stdout);
     if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!isdir(BASE "/logs"))return code;
     int fd=open(LOG,O_WRONLY|O_APPEND|O_CREAT|O_NOFOLLOW|O_NONBLOCK,0600);
@@ -105,7 +105,7 @@ static int prepare_data(void) {
 #include <dirent.h>
 static const char *const entries[]={
     "/eboot.bin","/sce_sys/param.json","/sce_sys/icon0.png","/sce_sys/pic0.dds",
-    "/sce_sys/pic1.png","/sce_module/libc.prx","/.nb-rc1","/.nb-101rc1","/.nb-101rc2","/.nb-101rc3","/.nb-101rc4",NULL
+    "/sce_sys/pic1.png","/sce_module/libc.prx","/.nb-rc1","/.nb-101rc1","/.nb-101rc2","/.nb-101rc3","/.nb-101rc4","/.nb-101rc5",NULL
 };
 // Refuse to discard foreign files, links, or unrecognized installations.
 static int known(const char *dir,const char *prefix) {
@@ -129,7 +129,7 @@ static int known(const char *dir,const char *prefix) {
 }
 static int disposable(void){
     return VALID(HOLD) && isdir(HOLD "/sce_module") &&
-        (regular(HOLD "/.nb-rc1")||regular(HOLD "/.nb-101rc1")||regular(HOLD "/.nb-101rc2")||regular(HOLD "/.nb-101rc3")||regular(HOLD "/.nb-101rc4")) &&
+        (regular(HOLD "/.nb-rc1")||regular(HOLD "/.nb-101rc1")||regular(HOLD "/.nb-101rc2")||regular(HOLD "/.nb-101rc3")||regular(HOLD "/.nb-101rc4")||regular(HOLD "/.nb-101rc5")) &&
         known(HOLD,"") && known(HOLD "/sce_sys","/sce_sys") && known(HOLD "/sce_module","/sce_module");
 }
 static int discard(void){
@@ -149,12 +149,12 @@ int main(void) {
     if(!isdir(ROOT)) return result(1,"Homebrew directory unavailable");
     int active=!absent(APP);
 #ifdef RESTORE
-    if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!VALID(BACK))return result(2,"No valid NASBridge 1.0.1 RC4 upgrade backup. Fresh installs have none");
+    if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!VALID(BACK))return result(2,"No valid NASBridge 1.0.1 RC5 upgrade backup. Fresh installs have none");
     if(!absent(HOLD))return result(3,"Retired folder occupied. Nothing changed");
-    if(active && (!VALID(APP)||!regular(APP "/.nb-101rc4")))return result(4,"Active app is not NASBridge 1.0.1 RC4");
-    if(active && rename(APP,HOLD))return result(5,"Cannot move NASBridge 1.0.1 RC4 aside");
+    if(active && (!VALID(APP)||!regular(APP "/.nb-101rc5")))return result(4,"Active app is not NASBridge 1.0.1 RC5");
+    if(active && rename(APP,HOLD))return result(5,"Cannot move NASBridge 1.0.1 RC5 aside");
     if(!absent(APP)||rename(BACK,APP)){
-        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. NASBridge 1.0.1 RC4 reinstated");
+        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. NASBridge 1.0.1 RC5 reinstated");
         return result(7,"Restore failed. Previous app retained in PCSX2/NASBridge/backup");
     }
     if(active && rename(HOLD,BACK))return result(7,"Previous app restored. Preserve .swap for recovery");
@@ -162,7 +162,7 @@ int main(void) {
 #else
     if(prepare_data())return 9;
     if(active && !VALID(APP))return result(3,"Existing app incomplete or inaccessible. Nothing changed");
-    if(active && !absent(APP "/.nb-101rc4"))return result(4,"NASBridge 1.0.1 RC4 already present");
+    if(active && !absent(APP "/.nb-101rc5"))return result(4,"NASBridge 1.0.1 RC5 already present");
     int rotate=!absent(BACK);
     if(!absent(HOLD)||(rotate&&(!active||!VALID(BACK))))return result(2,"Check backup or .swap before retrying");
     if(mkdir(STAGE,0755))return result(5,"Staging directory occupied or unavailable");
@@ -170,6 +170,24 @@ int main(void) {
     if(mkdir(STAGE "/sce_sys",0755)||mkdir(STAGE "/sce_module",0755))goto fail;
     for(size_t i=0;i<sizeof files/sizeof files[0];i++){
         if(place(files+i)){why=files[i].path;goto fail;}
+    }
+    // Publish verified defaults only into missing paths. Existing regular files win.
+    for(size_t i=0;i<sizeof defaults/sizeof defaults[0];i++){
+        const struct Asset *item=defaults+i;
+        struct stat st;
+        if(!lstat(item->path,&st)){
+            if(S_ISREG(st.st_mode))continue;
+            why=item->path;goto fail;
+        }
+        if(errno!=ENOENT){why=item->path;goto fail;}
+        char tmp[256];
+        if((size_t)snprintf(tmp,sizeof tmp,"%s.nb-XXXXXX",item->path)>=sizeof tmp){why=item->path;goto fail;}
+        int fd=mkstemp(tmp);
+        if(fd<0){why=item->path;goto fail;}
+        struct Asset temp={tmp,item->start,item->end};
+        if(close(fd)||place(&temp)||!absent(item->path)||rename(tmp,item->path)){
+            unlink(tmp);why=item->path;goto fail;
+        }
     }
     why="Cannot back up previous app";
     if(rotate && rename(BACK,HOLD))goto fail;
