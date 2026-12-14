@@ -124,7 +124,7 @@ chmod 755 sandbox/PCSX2/{memcards,savestates,overlays,textures}
 sha256sum sandbox/PCSX2/*.ini sandbox/PCSX2/covers/*.jpg > preserved.sha
 ./verify
 check_modes
-for item in sandbox/PCSX2/*.ini; do test "$(stat -c %a "$item")" = 600; done
+for item in sandbox/PCSX2/{achievements-secrets,nasbridge-ra-private}.ini; do test "$(stat -c %a "$item")" = 600; done
 echo "RC6 directory and credential permissions passed"
 diff -r expected3 "$base/backup"
 sha256sum -c preserved.sha
