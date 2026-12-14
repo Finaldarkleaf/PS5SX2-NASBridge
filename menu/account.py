@@ -61,7 +61,36 @@ s = "#include <cerrno>\n#include <fcntl.h>\n#include <unistd.h>\n" + s[:a] + """
 """ + s[b:]
 s = s.replace('if (!account.state.available)\n\t\taccount.state.message = "Could not read or protect account storage.";', '')
 assert "Could not read or protect" not in s
+assert 'if (starts("Invalid credentials"))' in s
+s=s.replace('if (starts("Invalid credentials"))','''if (starts("NB_SAVE_FAILED"))
+            message = "Account accepted. Could not save login in /data/PCSX2. Check storage and permissions.";
+        else if (starts("Failed to create client") || starts("Failed to create login request"))
+            message = "Could not start RetroAchievements connection. Restart the app and try again.";
+        else if (starts("rc_client_get_user_info"))
+            message = "Missing account details in server response. Try again later.";
+        else if (starts("Invalid credentials"))''',1)
 p.write_text(s)
+ra=Path("upstream/pcsx2/Achievements.cpp")
+src=ra.read_text()
+a=src.index("if (!secretsInterface->Save(params->error))")
+b=src.index("params->result = false;",a)
+ra.write_text(src[:b]+'Error::SetString(params->error, "NB_SAVE_FAILED");\\n        '+src[b:])
+boot=root/"main-boot.cpp"
+src=boot.read_text()
+a=src.index("  fe.gamedb_file =")
+boot.write_text(src[:a]+'''  static const bool checked_resources = [](){
+    auto missing=[](const char* name){
+      struct stat st{};
+      auto path=std::string(OrbisDir("resources"))+"/"+name;
+      return stat(path.c_str(),&st)!=0 || !S_ISREG(st.st_mode) || !st.st_size;
+    };
+    const bool db=missing("GameIndex.yaml");
+    const bool shaders=missing("shaders/common/fxaa.fx") || missing("shaders/vulkan/convert.glsl") || missing("shaders/vulkan/present.glsl");
+    if(db||shaders) sys_notify(shaders ? (db ? "Check /data/PCSX2/resources for GameIndex.yaml and shaders" : "Check /data/PCSX2/resources/shaders for missing files") : "GameIndex.yaml missing or unreadable. Using filenames and serials.");
+    return true;
+  }();
+  (void)checked_resources;
+'''+src[a:])
 # Host-only fault injection, including when CI runs as root.
 mock = s.replace("int fd = open(path.c_str(), flags);",
     "int fd = path == original ? (errno = EACCES, -1) : open(path.c_str(), flags);")

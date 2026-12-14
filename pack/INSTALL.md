@@ -1,6 +1,6 @@
 # Installing PS5SX2-NASBridge
 
-**This fork replaces PS5SX2 under the same application ID, `PPSA99203`.** Close the app first. Back up `/data/homebrew/PPSA99203` if present and keep a separate copy of `/data/PCSX2`. The v1.0.1 RC3 ELF creates missing directories under `/data/PCSX2` on fresh installs and upgrades. It preserves emulator data and existing directory permissions. Manual app copies do not run this step.
+**This fork replaces PS5SX2 under the same application ID, `PPSA99203`.** Close the app first. Back up `/data/homebrew/PPSA99203` if present and keep a separate copy of `/data/PCSX2`. The v1.0.1 RC4 ELF creates missing directories under `/data/PCSX2` on fresh installs and upgrades. It preserves emulator data and existing directory permissions. Manual app copies do not run this step.
 
 Before first launch, supply your own BIOS in `bios/`, the matching PS5SX2 resource files under `resources/` (including shaders), and a compatible helper setup. Use `games/` for local images or configure your NAS separately. Empty directories alone cannot run games. The installer also prepares cheats, flags, patches, settings, covers, logs, overlays, textures, memory cards and save states.
 
@@ -18,7 +18,7 @@ The installer verifies the staged files before moving an existing app to `/data/
 
 ## Restore after an ELF upgrade
 
-Close the app and run **`Restore-Previous.elf`** once. It moves v1.0.1 RC3 to `/data/PCSX2/NASBridge/backup` and restores the previous application. If an interrupted upgrade left no active app and a valid v1.0.1 RC3 backup exists, the same tool can restore it. Check for `restore [0]` in the log.
+Close the app and run **`Restore-Previous.elf`** once. It moves v1.0.1 RC4 to `/data/PCSX2/NASBridge/backup` and restores the previous application. If an interrupted upgrade left no active app and a valid v1.0.1 RC4 backup exists, the same tool can restore it. Check for `restore [0]` in the log.
 
 Rollback affects the app only. It does not restore saves or settings. A fresh installation has no previous app to restore.
 

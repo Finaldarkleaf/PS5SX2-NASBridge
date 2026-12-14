@@ -112,7 +112,9 @@ s=s[:start]+'''std::vector<GameInfo> games = IndexedShelf(dirs,paths.serial_cach
     int on_usb=0;
     for(auto& g:games) {
         ApplyGameDbTitle(g);
+        nbRegion(g.region,g.serial);
         on_usb+=OnUsb(g.path)?1:0;
         '''+s[end:]
 s=sub(s,'SortGames(games); // vk-285-113: by the titles','ShelfBadges(games,paths.settings_dir,paths.gs_ini,paths.patches_dir);\n\tSortGames(games); // vk-285-113: by the titles')
-fp.write_text(s)
+(base/"region.h").write_bytes(Path("menu/region.h").read_bytes())
+fp.write_text('#include "region.h"\n'+s)

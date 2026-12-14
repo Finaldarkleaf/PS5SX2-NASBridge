@@ -94,6 +94,25 @@ diff -r original "$base/backup"
 diff -r dist/PPSA99203 "$app"
 test ! -e "$base/.swap"
 echo "Rotation and activation recovery passed"
+mv sandbox rotation-test
+mkdir -p sandbox/homebrew sandbox/PCSX2/NASBridge sandbox/PCSX2/covers
+cp -a dist/PPSA99203 "$app"
+mv "$app/.nb-101rc4" "$app/.nb-101rc3"
+echo "NASBridge 1.0.1 RC3" > "$app/.nb-101rc3"
+cp -a "$app" expected3
+cp -a "$app" "$base/backup"
+mv "$base/backup/.nb-101rc3" "$base/backup/.nb-101rc2"
+for item in achievements-secrets.ini nasbridge-ra-private.ini covers/SLUS-20643.jpg; do
+  echo fixture > sandbox/PCSX2/"$item"
+done
+sha256sum sandbox/PCSX2/*.ini sandbox/PCSX2/covers/*.jpg > preserved.sha
+./verify
+diff -r expected3 "$base/backup"
+sha256sum -c preserved.sha
+./restore
+diff -r expected3 "$app"
+sha256sum -c preserved.sha
+echo "RC3 layout upgrade and restore passed"
 mv sandbox upgrade-test
 mkdir -p sandbox/homebrew sandbox/PCSX2/NASBridge/logs
 cp -a original sandbox/PCSX2/NASBridge/backup
@@ -106,10 +125,10 @@ cc="$PS5_PAYLOAD_SDK/bin/prospero-clang"
 cp upstream/COPYING.GPLv3 dist/
 cp upstream/ps5/README.md dist/UPSTREAM.md
 cp pack/INSTALL.md README.md ps5sx2-smb.ini dist/
-sed -i 's@NASBridge-install-rc1.txt@PCSX2/NASBridge/logs/install.txt@g; s@/blob/v1.0.0/pack/INSTALL.md@/blob/main/pack/INSTALL.md@g; s@^\*\*v1.0.0 ·@**v1.0.1 RC3 ·@; s@^1. Download and extract .*@1. Extract the candidate archive and follow INSTALL.md. The download links above point to the stable release.@; s@The v1.0.0 binaries.*@This installer creates missing data directories. See INSTALL.md for prerequisites.@' dist/README.md
+sed -i 's@NASBridge-install-rc1.txt@PCSX2/NASBridge/logs/install.txt@g; s@/blob/v1.0.0/pack/INSTALL.md@/blob/main/pack/INSTALL.md@g; s@^\*\*v1.0.0 ·@**v1.0.1 RC4 ·@; s@^1. Download and extract .*@1. Extract the candidate archive and follow INSTALL.md. The download links above point to the stable release.@; s@The v1.0.0 binaries.*@This installer creates missing data directories. See INSTALL.md for prerequisites.@' dist/README.md
 test -s dist/PS5SX2-NASBridge.elf
 test -s dist/Restore-Previous.elf
 test "$(find dist -name '*.elf' | wc -l)" -eq 2
 cd dist
-sha256sum *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-101rc3 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
+sha256sum *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-101rc4 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
 sha256sum -c SHA256SUMS
