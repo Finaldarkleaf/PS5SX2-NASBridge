@@ -13,7 +13,7 @@
 #endif
 #define ROOT DATA "/homebrew"
 #define APP ROOT "/PPSA99203"
-#define STAGE ROOT "/.nb53-stage"
+#define STAGE ROOT "/.nb54-stage"
 #ifndef RESTORE
 struct Asset { const char *path; const unsigned char *start, *end; };
 #include "manifest.h"
@@ -45,8 +45,8 @@ static int place(const struct Asset *asset) {
     return chmod(asset->path, (strstr(asset->path,"/eboot.bin") || strstr(asset->path,"/libc.prx")) ? 0755 : 0644);
 }
 #endif
-#define BACK DATA "/NASBridge-backup-53"
-#define HOLD DATA "/NASBridge-retired-53"
+#define BACK DATA "/NASBridge-backup-54"
+#define HOLD DATA "/NASBridge-retired-54"
 static int isdir(const char *path) {
     struct stat st;
     return !lstat(path,&st) && S_ISDIR(st.st_mode);
@@ -56,7 +56,7 @@ static int regular(const char *path) {
     return !lstat(path,&st) && S_ISREG(st.st_mode) && st.st_size>0;
 }
 #define VALID(dir) (isdir(dir) && regular(dir "/eboot.bin") && isdir(dir "/sce_sys") && regular(dir "/sce_sys/param.json"))
-#define LOG DATA "/NASBridge-install-53.txt"
+#define LOG DATA "/NASBridge-install-54.txt"
 static int result(int code,const char *msg) {
 #ifdef RESTORE
     const char *op="restore";
@@ -64,7 +64,7 @@ static int result(int code,const char *msg) {
     const char *op="install";
 #endif
     char line[320];
-    int n=snprintf(line,sizeof line,"Test 53 %s [%d] %s\n",op,code,msg);
+    int n=snprintf(line,sizeof line,"Test 54 %s [%d] %s\n",op,code,msg);
     fputs(line,stdout);
     int fd=open(LOG,O_WRONLY|O_APPEND|O_CREAT|O_NOFOLLOW|O_NONBLOCK,0600);
     if(fd>=0){
@@ -82,19 +82,19 @@ int main(void) {
     if(!isdir(ROOT)) return result(1,"Homebrew directory unavailable");
     int active=!absent(APP);
 #ifdef RESTORE
-    if(!VALID(BACK))return result(2,"No valid Test 53 upgrade backup. Fresh installs have none");
+    if(!VALID(BACK))return result(2,"No valid Test 54 upgrade backup. Fresh installs have none");
     if(!absent(HOLD))return result(3,"Retired folder occupied. Nothing changed");
-    if(active && (!VALID(APP)||!regular(APP "/.nb53")))return result(4,"Active app is not Test 53");
-    if(active && rename(APP,HOLD))return result(5,"Cannot move Test 53 aside");
+    if(active && (!VALID(APP)||!regular(APP "/.nb54")))return result(4,"Active app is not Test 54");
+    if(active && rename(APP,HOLD))return result(5,"Cannot move Test 54 aside");
     if(!absent(APP)||rename(BACK,APP)){
-        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. Test 53 reinstated");
-        return result(7,"Restore failed. Previous app retained in NASBridge-backup-53");
+        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. Test 54 reinstated");
+        return result(7,"Restore failed. Previous app retained in NASBridge-backup-54");
     }
     return result(0,"Previous app restored");
 #else
-    if(!absent(BACK)||!absent(HOLD))return result(2,"Test 53 backup or retired folder occupied. Nothing changed");
+    if(!absent(BACK)||!absent(HOLD))return result(2,"Test 54 backup or retired folder occupied. Nothing changed");
     if(active && !VALID(APP))return result(3,"Existing app incomplete or inaccessible. Nothing changed");
-    if(active && !absent(APP "/.nb53"))return result(4,"Test 53 already present");
+    if(active && !absent(APP "/.nb54"))return result(4,"Test 54 already present");
     if(mkdir(STAGE,0755))return result(5,"Staging directory occupied or unavailable");
     const char *why="Cannot create staging subdirectories";
     if(mkdir(STAGE "/sce_sys",0755)||mkdir(STAGE "/sce_module",0755))goto fail;
@@ -105,10 +105,10 @@ int main(void) {
     if(active && (!absent(BACK)||rename(APP,BACK)))goto fail;
     if(!absent(APP)||rename(STAGE,APP)){
         why="Cannot activate fresh install. Check target directory";
-        if(active)why=absent(APP)&&!rename(BACK,APP)?"Activation failed. Previous app reinstated":"Activation failed. Previous app retained in NASBridge-backup-53";
+        if(active)why=absent(APP)&&!rename(BACK,APP)?"Activation failed. Previous app reinstated":"Activation failed. Previous app retained in NASBridge-backup-54";
         goto fail;
     }
-    return result(0,active?"Upgrade complete. Previous app in NASBridge-backup-53":"Fresh install complete. No previous app");
+    return result(0,active?"Upgrade complete. Previous app in NASBridge-backup-54":"Fresh install complete. No previous app");
 fail:
     for(size_t i=0;i<sizeof files/sizeof files[0];i++)unlink(files[i].path);
     rmdir(STAGE "/sce_module");rmdir(STAGE "/sce_sys");rmdir(STAGE);

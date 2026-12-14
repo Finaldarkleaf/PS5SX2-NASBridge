@@ -14,7 +14,7 @@ permissions:
 jobs:
   compile:
     env:
-      NB_BUILD: nasbridge-smb-53
+      NB_BUILD: nasbridge-smb-54
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -36,7 +36,9 @@ jobs:
       - name: Prepare packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 lld-18 llvm-18
+          sudo apt-get install -y clang-18 lld-18 llvm-18 python3-venv
+          python3 -m venv .encoder
+          .encoder/bin/pip install --only-binary=:all: ispc_texcomp==1.0.1 Pillow==11.3.0
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
           git clone --no-checkout https://github.com/Swordpdf/PS5SX2.git upstream
           git -C upstream checkout fbc5c7ab35fff570484fb0fa3ae3b2610742da27
@@ -53,7 +55,7 @@ jobs:
         run: bash pack/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: PS5SX2-NASBridge-Test-53
+          name: PS5SX2-NASBridge-Test-54
           include-hidden-files: true
           path: dist/
           if-no-files-found: error
