@@ -2,6 +2,12 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 37 — RetroAchievements access denied
+
+[Download Test 37](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49191225865/artifacts/16708297229). Close the app and replace only eboot.bin. If the original account file denies access, NASBridge uses a separate private nasbridge-ra-private.ini in the same directory. The original takes priority if readable again. Keep both files private. Signing out affects only the active file.
+
+Simulated access denial, sign-in, reload and logout passed. Live console login still needs verification.
+
 ## Test 36 — RetroAchievements account file lookup
 
 [Download Test 36](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49190268390/artifacts/16707767955). Close the app and replace only the installed eboot.bin. Keep the existing achievements-secrets.ini private.
