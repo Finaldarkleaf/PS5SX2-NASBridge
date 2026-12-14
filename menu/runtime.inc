@@ -98,13 +98,27 @@ static bool NbWritePins(unsigned game) {
     bool ok=true;
     if(!game) ok=std::fprintf(f,"%d %d %d %d\n",nb::pinCorner.load(),nb::pinScale.load(),nbOpacity,nbBars)>0;
     else for(auto id:nbPins.ids) ok&=std::fprintf(f,"%u\n",id)>0;
-    return std::fclose(f)==0 && ok && std::rename(tmp.c_str(),name.c_str())==0;
+    if(std::fclose(f)!=0 || !ok) return false;
+    if(std::rename(tmp.c_str(),name.c_str())==0) return true;
+    // Some filesystems refuse to rename over an existing destination.
+    auto backup=name+".bak";
+    if(std::rename(name.c_str(),backup.c_str())!=0) return false;
+    if(std::rename(tmp.c_str(),name.c_str())!=0) {
+        std::rename(backup.c_str(),name.c_str());return false;
+    }
+    std::remove(backup.c_str());return true;
+}
+static FILE* NbReadPins(unsigned game) {
+    auto name=NbPinFile(game),backup=name+".bak";
+    if(auto* f=std::fopen(name.c_str(),"rb")) return f;
+    if(std::rename(backup.c_str(),name.c_str())==0) return std::fopen(name.c_str(),"rb");
+    return nullptr;
 }
 static void NbPrefs() {
     static bool done=false;
     if(done) return;
     done=true;
-    if(FILE* f=std::fopen(NbPinFile(0).c_str(),"rb")) {
+    if(FILE* f=NbReadPins(0)) {
         char buf[32]={};
         if(std::fgets(buf,sizeof(buf),f) && std::strlen(buf)>=7 &&
            buf[0]>='0' && buf[0]<='3' && buf[2]>='0' && buf[2]<='2' &&
@@ -120,7 +134,7 @@ static void NbPinSession(unsigned game) {
     nbPinGame=game;nbPins.ids.clear();nbLastLine.clear();nb::trackRevision=0;
     for(auto& badge:nbBadges) badge={};
     if(!game) return;
-    if(FILE* f=std::fopen(NbPinFile(game).c_str(),"rb")) {
+    if(FILE* f=NbReadPins(game)) {
         char buf[32];
         for(int i=0;i<3 && std::fgets(buf,sizeof(buf),f);++i) nbPins.add(unsigned(std::strtoul(buf,nullptr,10)));
         std::fclose(f);
