@@ -5,10 +5,8 @@ import re
 import sys
 
 root = Path("upstream")
-match = re.fullmatch(r"nasbridge-smb-([1-9][0-9]*)", sys.argv[1])
-if not match:
-    raise SystemExit("Expected numeric NASBridge test build")
-product = "PS5SX2-NASBridge/0.0." + match[1]
+if sys.argv[1] != "v1.0.1-RC2": raise SystemExit("Unexpected version")
+product = "PS5SX2-NASBridge/1.0.1"
 core = root / "ps5/coreorbis"
 boot = core / "main-boot.cpp"
 src = boot.read_text()

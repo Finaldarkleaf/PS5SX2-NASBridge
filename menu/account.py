@@ -37,8 +37,12 @@ s = "#include <cerrno>\n#include <fcntl.h>\n#include <unistd.h>\n" + s[:a] + """
             const int failure = fchmod(fd, 0600) == 0 ? 0 : errno;
             if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
                 (st.st_mode & 0777) != 0600)
+            {
+                if (path == original && (failure == EPERM || failure == EACCES))
+                    denied = true;
                 return failure ? "Account permissions failed (" + std::to_string(failure) + ")"
                                : "Account permissions could not be verified";
+            }
         }
         if (st.st_size && !account.credentials->Load())
             return "Account INI read failed";
@@ -105,3 +109,8 @@ p.write_text(s[:a] + """
         assert(unlink(path.c_str())==0);
     }
     """ + s[a:])
+
+fault = (root / "orbis-shims/ProsperoAchievements.cpp").read_text()
+assert fault.count("fchmod(fd, 0600)") == 1
+(root / "tests/achievements/chmod.cpp").write_text(fault.replace("fchmod(fd, 0600)", "(path == original ? (errno = EPERM, -1) : fchmod(fd, 0600))"))
+(p.parent / "chmod_test.cpp").write_text((p.parent / "denied_test.cpp").read_text().replace('<< "original";','<< "original"; assert(chmod(path.c_str(),0644)==0);'))
