@@ -37,5 +37,21 @@ assert data.count(anchor) == 1
 header.write_text(data.replace(anchor, anchor + "\n\t\tint64_t unlocked_at = 0;"))
 anchor = "entry.unlocked = achievement->unlocked != RC_CLIENT_ACHIEVEMENT_UNLOCKED_NONE;"
 assert runtime.count(anchor) == 1
+# Reuse native badge, sound and notification preferences. Don't synthesize unlocks on refresh.
+def once(old, new):
+    global runtime
+    assert runtime.count(old) == 1, old
+    runtime = runtime.replace(old, new)
+
+once('PS5Toast(PS5ToastKind::Unlock, title, cheevo->description, badge_path, badge_url);',
+     'PS5Toast(PS5ToastKind::Unlock, std::to_string(cheevo->points) + " pts - " + title, cheevo->description ? cheevo->description : "", badge_path, badge_url);')
+once('PS5Toast(PS5ToastKind::Mastery, title, message, s_game_icon, s_game_icon_url);',
+     '''PS5Toast(PS5ToastKind::Mastery, std::string("Set complete - ") + s_game_title,
+            std::to_string(s_game_summary.num_unlocked_achievements) + " achievements, " +
+            std::to_string(s_game_summary.points_unlocked) + " pts", s_game_icon, s_game_icon_url);''')
+vm = (root / "pcsx2/VMManager.cpp").read_text()
+for check in ("ClampSpeed(EmuConfig.EmulationSpeed.SlomoScalar);", "EmuConfig.EnableCheats = false;",
+              "ClampSpeed(EmuConfig.EmulationSpeed.NominalScalar);"):
+    assert check in vm, check
 (root / "pcsx2/Achievements.cpp").write_text(runtime.replace(anchor, anchor +
     "\n\t\t\t\tif (entry.unlocked) entry.unlocked_at = achievement->unlock_time;"))

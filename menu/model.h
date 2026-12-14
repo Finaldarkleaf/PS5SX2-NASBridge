@@ -6,7 +6,7 @@
 #include <vector>
 #include <cstdint>
 #include <memory>
-#include <cstdio>
+#include <algorithm>
 namespace nb {
 inline constexpr int width=1536,height=900;
 struct Image { unsigned w=0,h=0; std::vector<uint32_t> pixels; };
@@ -28,17 +28,10 @@ std::vector<int> cheatIndices(const Rows& rows,int filter,Enabled enabled) {
         if(!filter || enabled(rows[i])==(filter==1)) indices.push_back(i);
     return indices;
 }
-inline std::string unlockStamp(int64_t seconds) {
-    if(seconds<=0 || seconds>=253402300800LL) return {};
-    int days=int(seconds/86400),year=1970,month=0;
-    auto leap=[](int y){return y%4==0 && (y%100!=0 || y%400==0);};
-    while(days>=365+leap(year)) {days-=365+leap(year);++year;}
-    const int lengths[]={31,28+leap(year),31,30,31,30,31,31,30,31,30,31};
-    while(days>=lengths[month]) {days-=lengths[month];++month;}
-    char stamp[64];
-    std::snprintf(stamp,sizeof(stamp),"Unlocked %04d-%02d-%02d %02d:%02d UTC",
-        year,month+1,days+1,int(seconds/3600%24),int(seconds/60%60));
-    return stamp;
+inline bool restrictedOption(const std::string& key) {
+    return key=="EmuCore/EnableCheats" || key=="PS5SX2/LoadButton1" ||
+           key=="PS5SX2/LoadButton2" || key=="EmuCore/Speedhacks/EECycleRate" ||
+           key=="EmuCore/Speedhacks/EECycleSkip";
 }
 struct Progress {
     unsigned total=0,earned=0,points=0,score=0;
@@ -51,8 +44,11 @@ struct Progress {
             if(!a.points && a.title=="Warning: Unknown Emulator") {warning=true;continue;}
             ++total;points+=a.points;
             if(a.unlocked) {++earned;score+=a.points;}
-            if(!filter || (filter==1 && !a.unlocked) || (filter==2 && a.unlocked)) visible.push_back(i);
+            if(!filter || (filter==1 && !a.unlocked) || ((filter==2 || filter==3) && a.unlocked)) visible.push_back(i);
         }
+        if(filter==3) std::stable_sort(visible.begin(),visible.end(),[&](int a,int b){
+            return list[a].unlocked_at>list[b].unlocked_at;
+        });
     }
     unsigned basisPoints() const {return total?unsigned((10000ULL*earned+total/2)/total):0;}
     std::string percentage() const {

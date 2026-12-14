@@ -2,6 +2,14 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 42 — Recent unlocks and native notifications
+
+In L2 + Down → Achievements, Square cycles All, Locked, Unlocked and Recently unlocked. Recent shows unlocked entries newest first, with undated entries last. Times use the PS5 clock format and time zone, falling back to labeled UTC. Cross refreshes the list without replaying notifications.
+
+With notifications enabled, new unlocks use the native badge notification with points before the title. The game completion event shows set totals. PS5 notification preferences still apply.
+
+RetroAchievements stays Casual only. The pause menu shows session status. Additional checks cover deferred state restores, auto-resume, patches and selected settings if Hardcore ever becomes active. These are partial safeguards only.
+
 ## Test 41 — Pause menu testing
 
 Open with L2 + Down. Achievements shows whole-set progress to two decimal places and the selected unlock time in UTC when supplied. Square cycles the filters. Cross refreshes the set.

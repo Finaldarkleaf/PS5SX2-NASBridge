@@ -87,7 +87,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 41 timed save "+serial,true);
+                nbstate::report("Test 42 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -116,6 +116,13 @@ void NbResumeTick(bool userAction) {
         nbstate::trace(result==Gate::Timeout?"Timed out":"Cancelled");
         nbstate::tracing=false;
         sys_notify(result==Gate::Timeout?"Resume timed out. Starting normally.":"Resume cancelled by input.");
+        return;
+    }
+    if(Achievements::IsHardcoreModeActive()) {
+        nbstate::trace("Hardcore blocked restore");
+        nbstate::tracing=false;
+        nbstate::protect=true;
+        sys_notify("Hardcore: starting without a save state.");
         return;
     }
     nbstate::trace("Game started. Selecting state");
@@ -264,6 +271,8 @@ static void NbLoop()
         f.scope=std::to_string(page+1)+"/"+std::to_string(pages.size())+"   PAUSED   ";
         f.scope+=global?"ALL GAMES":"THIS GAME";
         f.status=msg;
+        if(page==0 || page==5 || page==6 || page==1)
+            f.notice=Achievements::IsHardcoreModeActive()?"RA: Hardcore":Achievements::IsActive()?"RA: Casual":"RA: Inactive";
         if(page==6) {
             sheet.SetTab(fe::kTabSettings);
             cheats.clear();
@@ -335,11 +344,11 @@ static void NbLoop()
                 row==6?"Hold for two seconds. Avoid overlapping game shortcuts.":"Changes apply on resume";
         } else if(page==5) {
             const auto& list=progress.visible;
-            f.title=filter==1?"Locked":filter==2?"Unlocked":"Achievements";
+            f.title=filter==1?"Locked":filter==2?"Unlocked":filter==3?"Recently unlocked":"Achievements";
             f.scope=std::to_string(progress.earned)+" / "+std::to_string(progress.total)+"   "+
                 progress.percentage()+"    "+std::to_string(progress.score)+" / "+std::to_string(progress.points)+" pts";
             if(progress.total) f.completion=int(progress.basisPoints());
-            if(progress.warning) f.notice="Unknown emulator - Casual only";
+            if(progress.warning && !Achievements::IsHardcoreModeActive()) f.notice="Unknown emulator - Casual only";
             if(list.empty()) {
                 add(0,progress.total?"No matching achievements":"No achievements loaded");
                 f.status=progress.total?"Square changes the filter":achievements.message.empty()?"Check sign-in on the shelf with L1 + Square":achievements.message;
@@ -350,7 +359,10 @@ static void NbLoop()
                 }
                 const auto& selected=achievements.entries[list[row]];
                 f.status=selected.description;
-                if(selected.unlocked) f.unlockedAt=nb::unlockStamp(selected.unlocked_at);
+                if(selected.unlocked && selected.unlocked_at>0) {
+                    auto timeText=nbstate::localStamp(selected.unlocked_at);
+                    if(!timeText.empty()) f.unlockedAt="Unlocked "+timeText;
+                }
                 f.badge=!badge.pixels.empty();
             }
             f.hint="Left/Right  Page   Square  Filter   Cross  Refresh   Triangle  Menu";
@@ -400,7 +412,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 41: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 42: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -448,7 +460,7 @@ static void NbLoop()
         } else if((page==5 || page==6) && k==4096) {
             page=row=first=0;
         } else if(page==5 && k==0x8000) {
-            filter=(filter+1)%3;
+            filter=(filter+1)%4;
             progress.update(achievements.entries,filter);
             first=row=0;
         } else if(page==5 && k==0x4000) {
@@ -524,7 +536,7 @@ static void NbLoop()
             bool ok=false;
             if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
                 auto stats=OrbisNfs::GetStats();
-                int written=fprintf(out,"nasbridge-smb-41\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
+                int written=fprintf(out,"nasbridge-smb-42\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
                     unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
                     (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
                     nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));
@@ -538,7 +550,9 @@ static void NbLoop()
                 int next=nb::wrap(nbstate::interval.load()+step,5);
                 ok=saveOption("PS5SX2/NBInterval",next);
                 if(ok) {nbstate::interval=next;nbstate::timer={};}
-            } else if(row==8) ok=nbstate::toggle();
+            } else if(row==8 && Achievements::IsHardcoreModeActive() && !nbstate::skip)
+                msg="Auto-resume unavailable in Hardcore mode";
+            else if(row==8) ok=nbstate::toggle();
             else if(row==7) {
                 bool found=false;
                 for(int j=7;j<int(pages.size()) && !found;++j)
@@ -569,6 +583,10 @@ static void NbLoop()
             if(!ok) msg="Could not save setting";
         } else if(page>=7 && (k==32 || k==128 || k==4096 || k==0x4000)) {
             auto r=pages[page].rows[row];
+            if(Achievements::IsHardcoreModeActive() && (r.kind==Kind::Patch ||
+                (r.def && nb::restrictedOption(r.def->key)))) {
+                msg="Setting locked in Hardcore mode";draw();continue;
+            }
             bool ok=k==4096?sheet.Reset(r):sheet.Step(r,k==128?-1:1);
             dirty|=ok;
             if(!ok) msg="No change / check settings file";

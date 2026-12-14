@@ -4,9 +4,10 @@
 #include "shelf.h"
 #include <cassert>
 int main() {
-    assert(nb::unlockStamp(0).empty());
-    assert(nb::unlockStamp(1709208000)=="Unlocked 2024-02-29 12:00 UTC");
-    struct Entry {std::string title;unsigned points;bool unlocked;};
+    assert(nb::restrictedOption("PS5SX2/LoadButton2"));
+    assert(nb::restrictedOption("EmuCore/EnableCheats"));
+    assert(!nb::restrictedOption("upscale_multiplier"));
+    struct Entry {std::string title;unsigned points;bool unlocked;int64_t unlocked_at=0;};
     std::vector<Entry> sample={{"Warning: Unknown Emulator",0,true},{"Arcade - Talim",5,true},{"Other",0,false}};
     nb::Progress stats;
     stats.update(sample,0);
@@ -14,6 +15,11 @@ int main() {
     assert(stats.points==5 && stats.score==5);
     stats.update(sample,1);assert(stats.visible.size()==1 && stats.visible.front()==2);
     stats.update(sample,2);assert(stats.visible.size()==1 && stats.visible.front()==1);
+    std::vector<Entry> recent={{"Warning: Unknown Emulator",0,true,999},{"Unknown date",5,true},
+        {"Older",5,true,10},{"New",5,true,30},{"Locked",5,false,50},{"Same time",5,true,30}};
+    stats.update(recent,3);
+    assert((stats.visible==std::vector<int>{3,5,2,1}));
+    assert(stats.total==5 && stats.earned==4 && stats.warning);
     sample.resize(116,Entry{"Locked",5,false});
     stats.update(sample,2);
     assert(stats.visible.size()==1 && stats.percentage()=="0.87%");
