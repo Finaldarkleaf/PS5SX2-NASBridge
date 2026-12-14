@@ -30,7 +30,7 @@
 +    void trace(const char* msg) {
 +#ifdef __PROSPERO__
 +        if (FILE* log = std::fopen("/data/ps5sx2-smb-status.txt","wb")) {
-+            std::fprintf(log,"nasbridge-smb-40\nSMB: %s\n",msg);
++            std::fprintf(log,"nasbridge-smb-41\nSMB: %s\n",msg);
 +            std::fclose(log);
 +        }
 +#endif

@@ -87,7 +87,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 40 timed save "+serial,true);
+                nbstate::report("Test 41 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -243,7 +243,9 @@ static void NbLoop()
         progress.update(achievements.entries,filter);
     };
     const int shortcuts=game.stem.empty()?7:8;
-    auto rowCount=[&]{return page==0?shortcuts+2:page==5?std::max(1,int(progress.visible.size())):page==6?std::max(1,int(pages[6].rows.size())+(pages[6].rows.empty()?0:1)):page==1?10:page<4?1:page==4?10:int(pages[page].rows.size());};
+    int cheatFilter=0;
+    std::vector<int> cheats;
+    auto rowCount=[&]{return page==0?shortcuts+2:page==5?std::max(1,int(progress.visible.size())):page==6?int(cheats.size())+1:page==1?10:page<4?1:page==4?10:int(pages[page].rows.size());};
     auto draw=[&]{
         nb::Frame f;
         auto& p=pages[page];
@@ -262,6 +264,12 @@ static void NbLoop()
         f.scope=std::to_string(page+1)+"/"+std::to_string(pages.size())+"   PAUSED   ";
         f.scope+=global?"ALL GAMES":"THIS GAME";
         f.status=msg;
+        if(page==6) {
+            sheet.SetTab(fe::kTabSettings);
+            cheats.clear();
+            if(!global) cheats=nb::cheatIndices(p.rows,cheatFilter,[&](const auto& item){return sheet.NbEnabled(item);});
+            row=std::min(row,int(cheats.size()));
+        }
         f.total=rowCount();
         first=nb::scrollStart(first,row,f.total);
         int base=f.first=first;
@@ -329,7 +337,8 @@ static void NbLoop()
             const auto& list=progress.visible;
             f.title=filter==1?"Locked":filter==2?"Unlocked":"Achievements";
             f.scope=std::to_string(progress.earned)+" / "+std::to_string(progress.total)+"   "+
-                std::to_string(progress.percent())+"%    "+std::to_string(progress.score)+" / "+std::to_string(progress.points)+" pts";
+                progress.percentage()+"    "+std::to_string(progress.score)+" / "+std::to_string(progress.points)+" pts";
+            if(progress.total) f.completion=int(progress.basisPoints());
             if(progress.warning) f.notice="Unknown emulator - Casual only";
             if(list.empty()) {
                 add(0,progress.total?"No matching achievements":"No achievements loaded");
@@ -339,7 +348,9 @@ static void NbLoop()
                     const auto& a=achievements.entries[list[i]];
                     add(i,a.title,std::string(a.unlocked?"Unlocked   ":"Locked   ")+std::to_string(a.points)+" pts");
                 }
-                f.status=achievements.entries[list[row]].description;
+                const auto& selected=achievements.entries[list[row]];
+                f.status=selected.description;
+                if(selected.unlocked) f.unlockedAt=nb::unlockStamp(selected.unlocked_at);
                 f.badge=!badge.pixels.empty();
             }
             f.hint="Left/Right  Page   Square  Filter   Cross  Refresh   Triangle  Menu";
@@ -354,17 +365,23 @@ static void NbLoop()
                 f.status="Check "+paths.cheats_dir+" for "+game.serial+" .pnach files";
                 f.hint="Triangle  Menu";
             } else {
-                sheet.SetTab(fe::kTabSettings);
+                f.title=cheatFilter==1?"Enabled cheats":cheatFilter==2?"Disabled cheats":"Cheats";
                 f.scope=std::to_string(sheet.NbCount())+" enabled    THIS GAME";
-                for(int i=base;i<int(p.rows.size()) && i<base+9;++i) {
-                    bool enabled=sheet.NbEnabled(p.rows[i]);
-                    add(i,p.rows[i].label,enabled?"On":"Off");
+                for(int i=base;i<int(cheats.size()) && i<base+9;++i) {
+                    const auto& item=p.rows[cheats[i]];
+                    bool enabled=sheet.NbEnabled(item);
+                    add(i,item.label,enabled?"On":"Off");
                     f.enabled[i-base]=enabled;
                 }
-                add(int(p.rows.size()),"Disable all cheats");
-                if(msg.empty()) f.status=row==int(p.rows.size())?"Clear all cheat selections for this game":
-                    p.rows[row].patch_desc.empty()?p.rows[row].label:p.rows[row].patch_desc;
-                f.hint="Cross  Toggle    Relaunch to apply    Triangle  Menu";
+                add(int(cheats.size()),"Disable all cheats");
+                if(msg.empty()) {
+                    if(row==int(cheats.size())) f.status=cheats.empty()?"No matching cheats. Disable all affects every filter for this game.":"Clear all cheat selections for this game across every filter";
+                    else {
+                        const auto& item=p.rows[cheats[row]];
+                        f.status=item.patch_desc.empty()?item.label:item.patch_desc;
+                    }
+                }
+                f.hint="Cross  Select   Square  Filter   Relaunch to apply   Triangle  Menu";
             }
         } else {
             sheet.SetTab(p.tab);
@@ -383,7 +400,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 40: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 41: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -436,16 +453,21 @@ static void NbLoop()
             first=row=0;
         } else if(page==5 && k==0x4000) {
             refreshSet();row=std::min(row,rowCount()-1);
-        } else if(page==5 && (k==32 || k==128)) {
+        } else if(page==6 && k==0x8000 && !global && !pages[6].rows.empty()) {
+            cheatFilter=(cheatFilter+1)%3;first=row=0;
+        } else if((page==5 || page==6) && (k==32 || k==128)) {
             row=std::clamp(row+(k==32?9:-9),0,count-1);
         } else if(page==6 && k==0x4000) {
-            if(global && !game.stem.empty()) {global=false;build();row=first=0;}
-            else if(!pages[6].rows.empty() && row==int(pages[6].rows.size())) {
+            if(global) {if(!game.stem.empty()) {global=false;build();row=first=0;}}
+            else if(!pages[6].rows.empty() && row==int(cheats.size())) {
                 if(!sheet.NbCount()) msg="No cheats enabled";
                 else if(armed!=700) {confirm=700;msg="Press Cross again to disable all cheats for this game";}
                 else msg=sheet.NbDisableAll()?"Cheats disabled. Relaunch to apply":"Could not save cheat settings";
             } else if(!pages[6].rows.empty()) {
-                auto r=pages[6].rows[row];
+                auto r=pages[6].rows[cheats[row]];
+                if(!sheet.NbEnabled(r) && Achievements::IsHardcoreModeActive()) {
+                    msg="Cheats unavailable in Hardcore mode";draw();continue;
+                }
                 if(!sheet.NbEnabled(r) && Achievements::IsActive() && armed!=701) {
                     confirm=701;msg="RetroAchievements active. Cheats may affect progress. Cross again to enable.";
                     draw();continue;
@@ -480,7 +502,8 @@ static void NbLoop()
         } else if(page==1 && (k==0x4000 || k==0x8000)) {
             bool save=k==0x8000;
             bool empty=stamp(row+1)=="Empty";
-            if(!save && empty) msg="Slot empty";
+            if(!save && Achievements::IsHardcoreModeActive()) msg="State loading unavailable in Hardcore mode";
+            else if(!save && empty) msg="Slot empty";
             else if(!empty && armed!=int(k)) {
                 confirm=k;msg=save?"Square again to overwrite":"Cross again to load";
             } else if(save) {
@@ -501,7 +524,7 @@ static void NbLoop()
             bool ok=false;
             if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
                 auto stats=OrbisNfs::GetStats();
-                int written=fprintf(out,"nasbridge-smb-40\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
+                int written=fprintf(out,"nasbridge-smb-41\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
                     unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
                     (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
                     nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));

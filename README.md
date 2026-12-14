@@ -2,6 +2,14 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 41 — Pause menu testing
+
+Open with L2 + Down. Achievements shows whole-set progress to two decimal places and the selected unlock time in UTC when supplied. Square cycles the filters. Cross refreshes the set.
+
+In Cheats, Square cycles All, Enabled and Disabled. Left and Right move nine rows. Cross changes a selection. Confirm when prompted and relaunch to apply. The final Disable all cheats action applies to the entire game, including hidden rows. Press Cross twice to confirm.
+
+The previous console test confirmed cheats in Soulcalibur II. Test 41 needs console verification. RetroAchievements remains Casual only. The new pause-menu guards for enabling cheats and loading manual states are partial preparation for Hardcore.
+
 ## Test 39 — Achievement progress and cheat controls
 
 [Download Test 39](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49198571569/artifacts/16711078565). Close the app and replace only /data/homebrew/PPSA99203/eboot.bin.

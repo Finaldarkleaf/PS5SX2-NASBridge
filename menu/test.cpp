@@ -4,6 +4,8 @@
 #include "shelf.h"
 #include <cassert>
 int main() {
+    assert(nb::unlockStamp(0).empty());
+    assert(nb::unlockStamp(1709208000)=="Unlocked 2024-02-29 12:00 UTC");
     struct Entry {std::string title;unsigned points;bool unlocked;};
     std::vector<Entry> sample={{"Warning: Unknown Emulator",0,true},{"Arcade - Talim",5,true},{"Other",0,false}};
     nb::Progress stats;
@@ -12,6 +14,19 @@ int main() {
     assert(stats.points==5 && stats.score==5);
     stats.update(sample,1);assert(stats.visible.size()==1 && stats.visible.front()==2);
     stats.update(sample,2);assert(stats.visible.size()==1 && stats.visible.front()==1);
+    sample.resize(116,Entry{"Locked",5,false});
+    stats.update(sample,2);
+    assert(stats.visible.size()==1 && stats.percentage()=="0.87%");
+    stats.earned=115;assert(stats.percentage()=="100.00%");
+    std::vector<int> flags={0,1,0,1};
+    auto enabled=[](int v){return v!=0;};
+    assert(nb::cheatIndices(flags,0,enabled).size()==4);
+    auto filteredIds=nb::cheatIndices(flags,1,enabled);
+    assert(filteredIds.size()==2 && filteredIds[0]==1 && filteredIds[1]==3);
+    flags[filteredIds[0]]=0;
+    assert(nb::cheatIndices(flags,1,enabled).front()==3);
+    assert(nb::cheatIndices(flags,2,enabled).size()==3);
+    flags[3]=0;assert(nb::cheatIndices(flags,1,enabled).empty());
     sample.clear();stats.update(sample,0);assert(!stats.warning && stats.visible.empty() && !stats.percent());
     for(int n=1;n<=100;n++) {
         int first=0;
@@ -26,7 +41,11 @@ int main() {
     Game g{"Harry Potter","Azkaban.chd","SLUS-20926"};
     for(auto q:{"Potter","AZKABAN","slus-20926"}) assert(bridge::matches(g,bridge::fold(q)));
     assert(!bridge::matches(g,"crash"));
+#ifdef _WIN32
+    std::string file="shelf-test.ini";
+#else
     std::string file="/tmp/shelf-test.ini";
+#endif
     std::remove(file.c_str());
     assert(nbprofiles::path(file,1)==file && nbprofiles::path(file,4)==file+".4");
     assert(!nbprofiles::select(file,5) && nbprofiles::select(file,3));

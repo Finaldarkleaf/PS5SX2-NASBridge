@@ -57,6 +57,7 @@ inline std::shared_ptr<Pixels> compose(const Frame& f,const Image& art,const fe:
         for(int j=0;j<h;j++) for(int i=0;i<w;i++)
             px[(ay+(ah-h)/2+j)*width+ax+(aw-w)/2+i]=0xff000000|art.pixels[(j*art.h/h)*art.w+i*art.w/w];
     } else text(ax+12,305,aw-20,25,f.states?"No preview available":"No cover",muted);
+    if(!f.unlockedAt.empty()) text(48,492,360,20,f.unlockedAt,lavender);
     if(f.states) text(48,120,360,24,"Save preview   /   "+f.label[f.selected],lavender);
     std::string title=f.game;
     size_t split=title.size();
@@ -76,7 +77,11 @@ inline std::shared_ptr<Pixels> compose(const Frame& f,const Image& art,const fe:
     text(1120,56,366,24,f.next+"   R1",muted,true);
     text(477,123,545,46,f.title,white);
     text(1024,126,462,23,f.scope,lavender,true);
-    box(482,169,1004,2,0,0xff4e3833);
+    if(f.completion>=0) {
+        box(482,166,1004,6,3,0xff4e3833);
+        int fill=(1004*f.completion+5000)/10000;
+        if(fill) box(482,166,fill,6,std::min(3,fill/2),lavender);
+    } else box(482,169,1004,2,0,0xff4e3833);
     for(int i=0;i<9;++i) {
         if(f.label[i].empty()) continue;
         int y=188+58*i;
@@ -85,7 +90,7 @@ inline std::shared_ptr<Pixels> compose(const Frame& f,const Image& art,const fe:
             box(468,y,1030,55,17,f.confirm?gold:0xffffe9e4);
             box(477,y+12,5,31,2,0xffb44867);
         }
-        if(f.enabled[i]) box(1092,y+19,16,16,8,sel?0xff367232:0xff81e66c);
+        if(f.enabled[i]) box(1404,y+19,16,16,8,sel?0xff367232:0xff81e66c);
         text(500,y+27,f.restart[i]?505:f.enabled[i]?580:610,29,f.label[i],sel?ink:white);
         if(f.restart[i]) text(1010,y+27,104,20,"Restart",sel?ink:gold);
         text(1124,y+27,346,26,f.value[i],sel?ink:lavender,true);

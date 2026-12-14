@@ -28,3 +28,14 @@ assert 'm_client.user_agent = user_agent;' in (core / "orbis-shims/ProsperoHTTPC
 assert 'const bool wanted_hardcore_mode = false;' in runtime
 assert '"ChallengeMode", false' in (core / "orbis-shims/ProsperoAchievements.cpp").read_text()
 print("Checked Casual client product", product)
+
+# Carry the live client's unlock time through the read-only snapshot.
+header = root / "ps5/frontend/fe_game_achievements.h"
+data = header.read_text()
+anchor = "std::shared_ptr<const std::vector<uint8_t>> image;"
+assert data.count(anchor) == 1
+header.write_text(data.replace(anchor, anchor + "\n\t\tint64_t unlocked_at = 0;"))
+anchor = "entry.unlocked = achievement->unlocked != RC_CLIENT_ACHIEVEMENT_UNLOCKED_NONE;"
+assert runtime.count(anchor) == 1
+(root / "pcsx2/Achievements.cpp").write_text(runtime.replace(anchor, anchor +
+    "\n\t\t\t\tif (entry.unlocked) entry.unlocked_at = achievement->unlock_time;"))
