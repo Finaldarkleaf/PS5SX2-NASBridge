@@ -6,7 +6,7 @@ Play PS2 games on PS5 directly from an SMB share on your NAS. Browse local and n
 
 **v1.0.0 · RetroAchievements Casual only**
 
-[Full ZIP](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge-v1.0.0.zip) · [Installer ELF](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge.elf) · [Release notes](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/tag/v1.0.0) · [Installation and rollback](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/pack/INSTALL.md) · [SMB configuration](#connect-your-nas) · [Controls](#controls)
+[Full ZIP](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge-v1.0.0.zip) · [Installer ELF](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge.elf) · [Release notes](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/tag/v1.0.0) · [Installation and rollback](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/v1.0.0/pack/INSTALL.md) · [SMB configuration](#connect-your-nas) · [Controls](#controls)
 
 > **Already using PS5SX2?** NASBridge shares its application ID, `PPSA99203`. Installing the fork replaces the existing app. Leave it installed for an automatic backup during the upgrade.
 
@@ -19,7 +19,7 @@ You need a compatible PS5 homebrew setup with PS5SX2 helper support, the emulato
 3. Run **`PS5SX2-NASBridge.elf`** once. Look for a new `install [0]` entry in `/data/NASBridge-install-rc1.txt`.
 4. Open the app from the dashboard. For NAS games, configure your share below and restart the app.
 
-The archive also contains a manual installation folder. Use one installation method. See the [installation guide](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/pack/INSTALL.md) for manual setup or restoring a previous installation with `Restore-Previous.elf`.
+The archive also contains a manual installation folder. Use one installation method. See the [installation guide](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/v1.0.0/pack/INSTALL.md) for manual setup or restoring a previous installation with `Restore-Previous.elf`.
 
 ## Connect your NAS
 

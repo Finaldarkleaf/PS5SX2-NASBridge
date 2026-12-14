@@ -11,49 +11,75 @@ clang-18 -DRESTORE -DDATA='"sandbox"' pack/install.c -o restore
 mkdir sandbox
 reject(){ if "$@"; then exit 1; fi; }
 app=sandbox/homebrew/PPSA99203
-log=sandbox/NASBridge-install-rc1.txt
+log=sandbox/NASBridge-install-101rc1.txt
 ./verify
+for d in bios cheats flags games patches settings memcards savestates covers logs textures overlays resources/shaders/{common,vulkan}; do
+  test -d "sandbox/PCSX2/$d"
+done
+test -z "$(find sandbox/PCSX2 -type f -print -quit)"
 grep -F 'Fresh install complete' "$log"
 diff -r dist/PPSA99203 "$app"
-test ! -e sandbox/NASBridge-backup-rc1
+test ! -e sandbox/NASBridge-backup-101rc1
 reject ./verify
 reject ./restore
 diff -r dist/PPSA99203 "$app"
 mv sandbox fresh-test
-mkdir -p "$app/sce_sys" sandbox/PCSX2 sandbox/homebrew/PPSA99517 sandbox/NASBridge-backup-54
-echo preserved > sandbox/NASBridge-backup-54/check
+mkdir -p sandbox/PCSX2 outside
+ln -s "$PWD/outside" sandbox/PCSX2/resources
+reject ./verify
+grep -F 'Cannot prepare directory sandbox/PCSX2/resources' "$log"
+test ! -e outside/shaders
+test ! -e "$app"
+mv sandbox blocked-link
+mkdir -p "$app/sce_sys" sandbox/PCSX2 sandbox/homebrew/PPSA99517 sandbox/NASBridge-backup-rc1
+echo preserved > sandbox/NASBridge-backup-rc1/check
 echo save > sandbox/PCSX2/test
 reject ./verify
 grep -F 'Existing app incomplete' "$log"
-echo 'Previous build' > "$app/.nb54"
+echo 'Previous build' > "$app/.nb-rc1"
 echo old > "$app/eboot.bin"
 cp upstream/ps5/sce_sys/param.json "$app/sce_sys/"
 echo extra > "$app/extra"
 cp -a "$app" original
+mkdir -p sandbox/PCSX2/{memcards,savestates,settings,bios,resources/shaders/common}
+for path in memcards/card.ps2 savestates/game.p2s settings/game.ini bios/placeholder gs.ini resources/shaders/common/existing; do
+  echo "unchanged $path" > "sandbox/PCSX2/$path"
+done
+chmod 700 sandbox/PCSX2/memcards
+(cd sandbox/PCSX2 && find . -type f -exec sha256sum {} +) > saved.sha
+echo conflict > sandbox/PCSX2/games
+reject ./verify
+grep -F 'Cannot prepare directory sandbox/PCSX2/games' "$log"
+grep -Fx conflict sandbox/PCSX2/games
+diff -r original "$app"
+mv sandbox/PCSX2/games blocked-file
 reject(){ if "$@"; then exit 1; fi; }
 reject ./restore
-mkdir sandbox/NASBridge-backup-rc1
+mkdir sandbox/NASBridge-backup-101rc1
 reject ./verify
 diff -r original "$app"
-rmdir sandbox/NASBridge-backup-rc1
+rmdir sandbox/NASBridge-backup-101rc1
 ./verify
-diff -r original sandbox/NASBridge-backup-rc1
+diff -r original sandbox/NASBridge-backup-101rc1
 diff -r dist/PPSA99203 "$app"
 test -x "$app/eboot.bin"
 test -x "$app/sce_module/libc.prx"
 reject ./verify
 ./restore
 diff -r original "$app"
-diff -r dist/PPSA99203 sandbox/NASBridge-retired-rc1
+diff -r dist/PPSA99203 sandbox/NASBridge-retired-101rc1
 reject ./restore
 grep -Fx save sandbox/PCSX2/test
+(cd sandbox/PCSX2 && sha256sum -c ../../saved.sha)
+test "$(stat -c %a sandbox/PCSX2/memcards)" = 700
+test -d sandbox/PCSX2/resources/shaders/vulkan
 test -d sandbox/homebrew/PPSA99517
-grep -Fx preserved sandbox/NASBridge-backup-54/check
+grep -Fx preserved sandbox/NASBridge-backup-rc1/check
 grep -F 'Upgrade complete' "$log"
 grep -F 'Previous app restored' "$log"
 mv sandbox upgrade-test
 mkdir -p sandbox/homebrew
-cp -a original sandbox/NASBridge-backup-rc1
+cp -a original sandbox/NASBridge-backup-101rc1
 reject ./verify
 ./restore
 diff -r original "$app"
@@ -63,9 +89,10 @@ cc="$PS5_PAYLOAD_SDK/bin/prospero-clang"
 cp upstream/COPYING.GPLv3 dist/
 cp upstream/ps5/README.md dist/UPSTREAM.md
 cp pack/INSTALL.md README.md ps5sx2-smb.ini dist/
+sed -i 's@NASBridge-install-rc1.txt@NASBridge-install-101rc1.txt@g; s@/blob/v1.0.0/pack/INSTALL.md@/blob/main/pack/INSTALL.md@g; s@^\*\*v1.0.0 ·@**v1.0.1 RC1 ·@; s@^1. Download and extract .*@1. Extract the candidate archive and follow INSTALL.md. The download links above point to the stable release.@; s@The v1.0.0 binaries.*@This installer creates missing data directories. See INSTALL.md for prerequisites.@' dist/README.md
 test -s dist/PS5SX2-NASBridge.elf
 test -s dist/Restore-Previous.elf
 test "$(find dist -name '*.elf' | wc -l)" -eq 2
 cd dist
-sha256sum *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-rc1 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
+sha256sum *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-101rc1 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
 sha256sum -c SHA256SUMS

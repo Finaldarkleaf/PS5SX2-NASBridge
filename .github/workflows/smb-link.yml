@@ -14,7 +14,7 @@ permissions:
 jobs:
   compile:
     env:
-      NB_BUILD: v1.0.0-rc.1
+      NB_BUILD: v1.0.1-rc.1
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -55,7 +55,7 @@ jobs:
         run: bash pack/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: PS5SX2-NASBridge-v1.0.0-rc.1
+          name: PS5SX2-NASBridge-v1.0.1-rc.1
           include-hidden-files: true
           path: dist/
           if-no-files-found: error
