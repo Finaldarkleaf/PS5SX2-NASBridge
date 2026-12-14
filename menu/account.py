@@ -5,19 +5,23 @@ p = root / "orbis-shims/ProsperoAchievements.cpp"
 s = p.read_text()
 a = s.index("struct stat st;", s.index("bool OrbisAchievementsInit("))
 b = s.index("\n\t{", s.index("account.state.available = loaded", a))
-s = "#include <cerrno>\n" + s[:a] + """
+s = "#include <cerrno>\n#include <fcntl.h>\n#include <unistd.h>\n" + s[:a] + """
     account.state = {};
     auto check = [&]() -> std::string {
         struct stat st{};
-        if (lstat(path.c_str(), &st) != 0) {
+        const int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+        if (fd < 0) {
             if (errno == ENOENT) return {};
-            return "Account file lookup failed (" + std::to_string(errno) + ")";
+            return "Account open failed (" + std::to_string(errno) + ")";
         }
+        struct Guard { int value; ~Guard() { close(value); } } guard{fd};
+        if (fstat(fd, &st) != 0)
+            return "Account fstat failed (" + std::to_string(errno) + ")";
         if (!S_ISREG(st.st_mode)) return "Account path is not a regular file";
         // A private file created by mkstemp needs no chmod on startup.
         if ((st.st_mode & 0777) != 0600) {
-            const int failure = chmod(path.c_str(), 0600) == 0 ? 0 : errno;
-            if (lstat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) ||
+            const int failure = fchmod(fd, 0600) == 0 ? 0 : errno;
+            if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
                 (st.st_mode & 0777) != 0600)
                 return failure ? "Account permissions failed (" + std::to_string(failure) + ")"
                                : "Account permissions could not be verified";
@@ -45,6 +49,9 @@ p.write_text(s[:a] + """
         assert(!OrbisAchievementsInit(probe,directory));
         assert(!OrbisAchievementsAccountService().login("blocked","dummy"));
         assert(rmdir(path.c_str())==0);
+        assert(symlink("missing.ini",path.c_str())==0);
+        assert(!OrbisAchievementsInit(probe,directory));
+        assert(unlink(path.c_str())==0);
         std::ofstream(path).close();
         assert(chmod(path.c_str(),0644)==0);
         assert(OrbisAchievementsInit(probe,directory));
