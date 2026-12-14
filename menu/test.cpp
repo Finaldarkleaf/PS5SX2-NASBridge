@@ -20,6 +20,12 @@ int main() {
     stats.update(recent,3);
     assert((stats.visible==std::vector<int>{3,5,2,1}));
     assert(stats.total==5 && stats.earned==4 && stats.warning);
+    std::vector<Entry> sorted={{"Beta",5,false},{"alpha",5,false},{"Zed",10,true}};
+    stats.update(sorted,0,1);assert((stats.visible==std::vector<int>{2,1,0}));
+    stats.update(sorted,1,2);assert((stats.visible==std::vector<int>{1,0}));
+    stats.update(recent,3,1);assert(stats.visible[0]==3);
+    assert(nb::grayscale(0x80ffffffu)==0x80ffffffu);
+    assert(nb::grayscale(0xff0000ffu)==0xff4c4c4cu);
     sample.resize(116,Entry{"Locked",5,false});
     stats.update(sample,2);
     assert(stats.visible.size()==1 && stats.percentage()=="0.87%");
@@ -90,5 +96,10 @@ int main() {
     assert(nb::key.exchange(0)==0x800);
     p.poll(0x800,0,2300);
     assert(!nb::key);
+    for(unsigned stick:{2u,4u}) {
+        assert(p.poll(stick,0,2400) && nb::key.exchange(0)==stick);
+        assert(p.poll(stick,0,2401) && !nb::key);
+        p.poll(0,0,2402);
+    }
     assert(nb::wrap(-1,10)==9 && nb::wrap(10,10)==0);
 }

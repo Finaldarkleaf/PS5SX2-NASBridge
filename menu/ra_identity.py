@@ -34,7 +34,7 @@ header = root / "ps5/frontend/fe_game_achievements.h"
 data = header.read_text()
 anchor = "std::shared_ptr<const std::vector<uint8_t>> image;"
 assert data.count(anchor) == 1
-header.write_text(data.replace(anchor, anchor + "\n\t\tint64_t unlocked_at = 0;"))
+header.write_text(data.replace(anchor, anchor + "\n\t\tint64_t unlocked_at = 0;\n\t\tstd::string measured;"))
 anchor = "entry.unlocked = achievement->unlocked != RC_CLIENT_ACHIEVEMENT_UNLOCKED_NONE;"
 assert runtime.count(anchor) == 1
 # Reuse native badge, sound and notification preferences. Don't synthesize unlocks on refresh.
@@ -54,4 +54,4 @@ for check in ("ClampSpeed(EmuConfig.EmulationSpeed.SlomoScalar);", "EmuConfig.En
               "ClampSpeed(EmuConfig.EmulationSpeed.NominalScalar);"):
     assert check in vm, check
 (root / "pcsx2/Achievements.cpp").write_text(runtime.replace(anchor, anchor +
-    "\n\t\t\t\tif (entry.unlocked) entry.unlocked_at = achievement->unlock_time;"))
+    "\n\t\t\t\tif (entry.unlocked) entry.unlocked_at = achievement->unlock_time;\n\t\t\t\telse entry.measured = achievement->measured_progress;"))

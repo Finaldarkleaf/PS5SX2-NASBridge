@@ -2,6 +2,14 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 43 — Track a locked achievement
+
+Open L2 + Down → Achievements. Click L3 to cycle through default order, highest points first and A–Z. Square changes the filter. Recently unlocked keeps its chronological order. Left and Right still page through the list.
+
+Click R3 on a locked entry to pin it for this session. Circle resumes with the tracker opposite the configured FPS corner. Click R3 again on that entry to clear it, or pin another to replace it. The tracker checks once per second, shows measured progress where supplied and otherwise displays a short preview of the goal. It clears on unlock or game change. Locked badges appear in grayscale when available.
+
+RetroAchievements remains Casual only. Console checks pending for the tracker, native unlock alert and performance.
+
 ## Test 42 — Recent unlocks and native notifications
 
 In L2 + Down → Achievements, Square cycles All, Locked, Unlocked and Recently unlocked. Recent shows unlocked entries newest first, with undated entries last. Times use the PS5 clock format and time zone, falling back to labeled UTC. Cross refreshes the list without replaying notifications.

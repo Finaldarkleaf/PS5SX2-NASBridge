@@ -33,11 +33,23 @@ inline bool restrictedOption(const std::string& key) {
            key=="PS5SX2/LoadButton2" || key=="EmuCore/Speedhacks/EECycleRate" ||
            key=="EmuCore/Speedhacks/EECycleSkip";
 }
+inline constexpr int trackW=468, trackH=86;
+inline std::shared_ptr<const Pixels> trackSurface;
+inline std::atomic<unsigned> trackRevision{0};
+inline uint32_t grayscale(uint32_t c) {
+    unsigned y=(77*(c&255)+150*((c>>8)&255)+29*((c>>16)&255))>>8;
+    return (c&0xff000000u)|(y*0x10101u);
+}
+inline bool alphaBefore(const std::string& a,const std::string& b) {
+    auto fold=[](unsigned char c){return c>='A' && c<='Z'?c+32:int(c);};
+    return std::lexicographical_compare(a.begin(),a.end(),b.begin(),b.end(),
+        [&](unsigned char x,unsigned char y){return fold(x)<fold(y);});
+}
 struct Progress {
     unsigned total=0,earned=0,points=0,score=0;
     bool warning=false;
     std::vector<int> visible;
-    template<class List> void update(const List& list,int filter) {
+    template<class List> void update(const List& list,int filter,int order=0) {
         *this=Progress{};
         for(int i=0;i<int(list.size());++i) {
             const auto& a=list[i];
@@ -48,6 +60,10 @@ struct Progress {
         }
         if(filter==3) std::stable_sort(visible.begin(),visible.end(),[&](int a,int b){
             return list[a].unlocked_at>list[b].unlocked_at;
+        });
+        else if(order) std::stable_sort(visible.begin(),visible.end(),[&](int a,int b){
+            if(order==1 && list[a].points!=list[b].points) return list[a].points>list[b].points;
+            return alphaBefore(list[a].title,list[b].title);
         });
     }
     unsigned basisPoints() const {return total?unsigned((10000ULL*earned+total/2)/total):0;}
@@ -88,7 +104,7 @@ struct Pad {
             return true;
         }
         if(active) {
-            unsigned edge=b&~last&0xfcf8;
+            unsigned edge=b&~last&0xfcfe;
             last=b;
             if(edge && !(edge&(edge-1))) key.store(edge);
             return true;

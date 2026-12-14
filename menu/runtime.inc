@@ -74,7 +74,72 @@ static bool NbWriteAuto(const std::string& autoPath,std::string& msg) {
         nbstate::valid(autoPath,st);
         return true;
 }
+// The CPU thread owns pins and font. The render thread sees immutable pixel buffers.
+static fe::Fonts& NbFont() { static fe::Fonts font;return font; }
+static unsigned nbPin=0,nbPinGame=0,nbGeneration=0;
+static std::string nbLastLine;
+static void NbClearPin() {
+    nbPin=nbPinGame=0;nbLastLine.clear();
+    nb::trackRevision=0;
+}
+static void NbTrackTick() {
+    if(!nbPin || nb::active || VMManager::GetState()!=VMState::Running) return;
+    using Clock=std::chrono::steady_clock;
+    static Clock::time_point next{};
+    auto now=Clock::now();
+    if(now<next && !nbLastLine.empty()) return;
+    next=now+std::chrono::seconds(1);
+    if(Achievements::IsHardcoreModeActive()) {NbClearPin();return;}
+    auto snapshot=Achievements::GetPS5GameAchievements();
+    if(snapshot.game_id!=nbPinGame) {NbClearPin();return;}
+    for(const auto& a:snapshot.entries) if(a.id==nbPin) {
+        if(a.unlocked) {NbClearPin();return;}
+        std::string detail=a.measured.empty()?a.description:"Progress   "+a.measured;
+        if(detail.empty()) detail="Locked";
+        if(detail==nbLastLine) return;
+        constexpr int W=nb::trackW,H=nb::trackH;
+        auto out=std::make_shared<nb::Pixels>(W*H,0xe0201712u);
+        auto line=[&](std::string str,int y,int size,uint32_t color){
+            auto& font=NbFont();
+            while(!str.empty() && font.Measure(str.c_str(),size)>W-42) {
+                size_t n=str.size()-1;
+                while(n && (str[n]&0xc0)==0x80) --n;
+                str.resize(n);
+            }
+            if(str.empty()) return;
+            std::vector<uint8_t> mask;
+            int w=0,h=0,base=0;
+            font.Raster(str.c_str(),size,mask,w,h,base);
+            if(w<=0 || h<=0 || mask.size()<size_t(w)*h) return;
+            for(int j=0;j<h;++j) for(int i=0;i<w;++i) {
+                int yy=y+j-h/2;
+                if(unsigned(yy)>=H || i+20>=W) continue;
+                unsigned alpha=mask[j*w+i];
+                if(!alpha) continue;
+                auto& dst=(*out)[yy*W+i+20];
+                uint32_t c=0xff000000u;
+                for(int shift:{0,8,16}) c|=((((color>>shift)&255)*alpha+((dst>>shift)&255)*(255-alpha))/255)<<shift;
+                dst=c;
+            }
+        };
+        for(int y=10;y<H-10;++y) (*out)[y*W+5]=(*out)[y*W+6]=0xffffbca8u;
+        line(a.title,21,23,0xffffffff);
+        size_t cut=detail.size();
+        while(cut && NbFont().Measure(detail.substr(0,cut).c_str(),18)>W-42) {
+            auto split=detail.rfind(' ',cut-1);
+            if(split==std::string::npos || !split) break;
+            cut=split;
+        }
+        line(detail.substr(0,cut),cut<detail.size()?48:57,18,0xffffd7c9);
+        if(cut<detail.size()) line(detail.substr(cut+1),70,18,0xffffd7c9);
+        {std::lock_guard guard(nb::lock);nb::trackSurface=out;}
+        nbLastLine=detail;nb::trackRevision=++nbGeneration;
+        return;
+    }
+    NbClearPin();
+}
 void NbResumeTick(bool userAction) {
+    NbTrackTick();
     auto& gate=nbstate::gate;
     if(!gate.armed) {
         int mode=nbstate::interval.load();
@@ -87,7 +152,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 42 timed save "+serial,true);
+                nbstate::report("Test 43 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -181,7 +246,7 @@ static void NbLoop()
     if(game.stem.size()>4) game.stem.resize(game.stem.size()-4);
     game.title=nb::gameTitle.empty()?game.stem:nb::gameTitle;
     if(game.title.empty()) game.title="PS2 system menu";
-    static fe::Fonts font;
+    auto& font=NbFont();
     static const bool ready=font.Init(fe_font_text,fe_font_text_end-fe_font_text,fe_font_icons,fe_font_icons_end-fe_font_icons);
     if(!ready) {
         nb_paused=false;nb::active=false;VMManager::SetPaused(false);return;
@@ -243,11 +308,11 @@ static void NbLoop()
     int first=0;
     fe::GameAchievementsState achievements;
     nb::Progress progress;
-    int filter=0,badgeTicks=0;
+    int order=0,filter=0,badgeTicks=0;
     nb::Image badge;
     auto refreshSet=[&]{
         achievements=Achievements::GetPS5GameAchievements();
-        progress.update(achievements.entries,filter);
+        progress.update(achievements.entries,filter,order);
     };
     const int shortcuts=game.stem.empty()?7:8;
     int cheatFilter=0;
@@ -345,27 +410,29 @@ static void NbLoop()
         } else if(page==5) {
             const auto& list=progress.visible;
             f.title=filter==1?"Locked":filter==2?"Unlocked":filter==3?"Recently unlocked":"Achievements";
+            if(filter!=3 && order) f.title+=order==1?" / Points":" / A-Z";
             f.scope=std::to_string(progress.earned)+" / "+std::to_string(progress.total)+"   "+
                 progress.percentage()+"    "+std::to_string(progress.score)+" / "+std::to_string(progress.points)+" pts";
             if(progress.total) f.completion=int(progress.basisPoints());
-            if(progress.warning && !Achievements::IsHardcoreModeActive()) f.notice="Unknown emulator - Casual only";
+            if(progress.warning && !Achievements::IsHardcoreModeActive()) f.notice="RA Casual - Unknown emulator";
             if(list.empty()) {
                 add(0,progress.total?"No matching achievements":"No achievements loaded");
                 f.status=progress.total?"Square changes the filter":achievements.message.empty()?"Check sign-in on the shelf with L1 + Square":achievements.message;
             } else {
                 for(int i=base;i<int(list.size()) && i<base+9;++i) {
                     const auto& a=achievements.entries[list[i]];
-                    add(i,a.title,std::string(a.unlocked?"Unlocked   ":"Locked   ")+std::to_string(a.points)+" pts");
+                    std::string value=a.unlocked?"Unlocked":a.measured.empty()?"Locked":a.measured;
+                    add(i,(nbPin && nbPin==a.id && nbPinGame==achievements.game_id?"[Pin] ":"")+a.title,value+"   "+std::to_string(a.points)+" pts");
                 }
                 const auto& selected=achievements.entries[list[row]];
-                f.status=selected.description;
+                f.status=msg.empty()?selected.description:msg;
                 if(selected.unlocked && selected.unlocked_at>0) {
                     auto timeText=nbstate::localStamp(selected.unlocked_at);
                     if(!timeText.empty()) f.unlockedAt="Unlocked "+timeText;
                 }
                 f.badge=!badge.pixels.empty();
             }
-            f.hint="Left/Right  Page   Square  Filter   Cross  Refresh   Triangle  Menu";
+            f.hint=filter==3?"Square Filter   Cross Refresh   Triangle Menu":"L3 Sort   R3 Pin   Square Filter   Cross Refresh   Triangle Menu";
         } else if(page==6) {
             f.scope="THIS GAME";
             if(global) {
@@ -412,7 +479,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 42: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 43: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -440,6 +507,8 @@ static void NbLoop()
                     badge.w=art.width;badge.h=art.height;
                     badge.pixels.resize(art.rgba.size()/4);
                     std::memcpy(badge.pixels.data(),art.rgba.data(),badge.pixels.size()*4);
+                    if(!achievements.entries[progress.visible[row]].unlocked)
+                        for(auto& pixel:badge.pixels) pixel=nb::grayscale(pixel);
                     badgeTicks=201;draw();
                 }
             }
@@ -459,9 +528,21 @@ static void NbLoop()
             if(page==5) refreshSet();
         } else if((page==5 || page==6) && k==4096) {
             page=row=first=0;
+        } else if(page==5 && k==2 && filter!=3) {
+            order=(order+1)%3;first=row=0;
+            progress.update(achievements.entries,filter,order);
+        } else if(page==5 && k==4 && !progress.visible.empty()) {
+            const auto& item=achievements.entries[progress.visible[row]];
+            if(nbPin && nbPin==item.id) {NbClearPin();msg="Tracker off";}
+            else if(item.unlocked) msg="Choose a locked achievement to track";
+            else if(Achievements::IsHardcoreModeActive()) msg="Tracking is available in Casual only";
+            else if(item.id && achievements.game_id) {
+                NbClearPin();nbPinGame=achievements.game_id;nbPin=item.id;
+                msg="Pinned for this session. Press R3 again to unpin.";
+            }
         } else if(page==5 && k==0x8000) {
             filter=(filter+1)%4;
-            progress.update(achievements.entries,filter);
+            progress.update(achievements.entries,filter,order);
             first=row=0;
         } else if(page==5 && k==0x4000) {
             refreshSet();row=std::min(row,rowCount()-1);
@@ -536,7 +617,7 @@ static void NbLoop()
             bool ok=false;
             if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
                 auto stats=OrbisNfs::GetStats();
-                int written=fprintf(out,"nasbridge-smb-42\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
+                int written=fprintf(out,"nasbridge-smb-43\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
                     unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
                     (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
                     nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));
