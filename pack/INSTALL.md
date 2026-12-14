@@ -1,6 +1,6 @@
 # Installing PS5SX2-NASBridge
 
-**This fork replaces PS5SX2 under the same application ID, `PPSA99203`.** Close the app first. Back up `/data/homebrew/PPSA99203` if present and keep a separate copy of `/data/PCSX2`. The v1.0.1 RC6 ELF creates missing directories under `/data/PCSX2` on fresh installs and upgrades. It sets only the memcards, savestates, overlays and textures directories to 0777 on new installs and upgrades. Other local users with access can add or remove entries there. Keep independent backups. Existing files and credential permissions are unchanged. Restoring the previous app leaves these directory permissions in place. Manual app copies do not run this step.
+**This fork replaces PS5SX2 under the same application ID, `PPSA99203`.** Close the app first. Back up `/data/homebrew/PPSA99203` if present and keep a separate copy of `/data/PCSX2`. The v1.0.1 RC7 ELF creates missing directories under `/data/PCSX2` on fresh installs and upgrades. It sets `/data/PCSX2` and all emulator data directories it prepares to 0777 on new installs and upgrades. Other local users with access can add, remove or replace entries there, including private files even when their contents cannot be read. Use only on a trusted device. Backup contents and arbitrary nested folders are excluded. Keep independent backups. Existing files and credential permissions are unchanged. Restoring the previous app leaves these directory permissions in place. Manual app copies do not run this step.
 
 Before first launch, supply your own BIOS in `bios/` and a compatible helper setup. The ELF installs missing GameIndex.yaml, 11 shaders, gs.ini and live.ini from vk-285-139. Existing files take precedence. Manual installs should copy only missing files from PCSX2/. Rollback leaves newly added data files in place. Use `games/` for local images or configure your NAS separately. Empty directories alone cannot run games. The installer also prepares cheats, flags, patches, settings, covers, logs, overlays, textures, memory cards and save states.
 
@@ -18,7 +18,7 @@ The installer verifies the staged files before moving an existing app to `/data/
 
 ## Restore after an ELF upgrade
 
-Close the app and run **`Restore-Previous.elf`** once. It moves v1.0.1 RC6 to `/data/PCSX2/NASBridge/backup` and restores the previous application. If an interrupted upgrade left no active app and a valid v1.0.1 RC6 backup exists, the same tool can restore it. Check for `restore [0]` in the log.
+Close the app and run **`Restore-Previous.elf`** once. It moves v1.0.1 RC7 to `/data/PCSX2/NASBridge/backup` and restores the previous application. If an interrupted upgrade left no active app and a valid v1.0.1 RC7 backup exists, the same tool can restore it. Check for `restore [0]` in the log.
 
 Rollback affects the app only. It does not restore saves or settings. A fresh installation has no previous app to restore.
 
