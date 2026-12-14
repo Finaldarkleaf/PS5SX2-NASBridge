@@ -5,7 +5,7 @@ import re
 import sys
 
 root = Path("upstream")
-if sys.argv[1] != "v1.0.1-RC5": raise SystemExit("Unexpected version")
+if sys.argv[1] != "v1.0.1-RC6": raise SystemExit("Unexpected version")
 product = "PS5SX2-NASBridge/1.0.1"
 core = root / "ps5/coreorbis"
 boot = core / "main-boot.cpp"

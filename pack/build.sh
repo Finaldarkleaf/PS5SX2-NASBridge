@@ -8,11 +8,21 @@ cmp baseline/eboot.bin dist/PPSA99203/eboot.bin
 
 clang-18 -I. -DDATA='"sandbox"' pack/install.c assets.S -o verify
 clang-18 -DRESTORE -DDATA='"sandbox"' pack/install.c -o restore
+umask 022
+check_modes(){
+  for d in memcards savestates overlays textures; do
+    test "$(stat -c %a sandbox/PCSX2/$d)" = 777
+  done
+  for d in settings NASBridge; do
+    test "$(stat -c %a sandbox/PCSX2/$d)" = 755
+  done
+}
 mkdir sandbox
 reject(){ if "$@"; then exit 1; fi; }
 app=sandbox/homebrew/PPSA99203
 log=sandbox/PCSX2/NASBridge/logs/install.txt
 ./verify
+check_modes
 for d in bios cheats flags games patches settings memcards savestates covers logs textures overlays resources/shaders/{common,vulkan}; do
   test -d "sandbox/PCSX2/$d"
 done
@@ -75,7 +85,7 @@ diff -r dist/PPSA99203 sandbox/PCSX2/NASBridge/backup
 reject ./restore
 grep -Fx save sandbox/PCSX2/test
 (cd sandbox/PCSX2 && sha256sum -c ../../saved.sha)
-test "$(stat -c %a sandbox/PCSX2/memcards)" = 700
+check_modes
 test -d sandbox/PCSX2/resources/shaders/vulkan
 test -d sandbox/homebrew/PPSA99517
 grep -Fx preserved sandbox/NASBridge-backup-rc1/check
@@ -100,22 +110,28 @@ echo "Rotation and activation recovery passed"
 mv sandbox rotation-test
 mkdir -p sandbox/homebrew sandbox/PCSX2/NASBridge sandbox/PCSX2/covers
 cp -a dist/PPSA99203 "$app"
-mv "$app/.nb-101rc5" "$app/.nb-101rc4"
-echo "NASBridge 1.0.1 RC4" > "$app/.nb-101rc4"
+mv "$app/.nb-101rc6" "$app/.nb-101rc5"
+echo "NASBridge 1.0.1 RC5" > "$app/.nb-101rc5"
 cp -a "$app" expected3
 cp -a "$app" "$base/backup"
-mv "$base/backup/.nb-101rc4" "$base/backup/.nb-101rc2"
+mv "$base/backup/.nb-101rc5" "$base/backup/.nb-101rc2"
 for item in achievements-secrets.ini nasbridge-ra-private.ini covers/SLUS-20643.jpg; do
   echo fixture > sandbox/PCSX2/"$item"
 done
+chmod 600 sandbox/PCSX2/*.ini
+mkdir -p sandbox/PCSX2/{memcards,savestates,overlays,textures}
+chmod 755 sandbox/PCSX2/{memcards,savestates,overlays,textures}
 sha256sum sandbox/PCSX2/*.ini sandbox/PCSX2/covers/*.jpg > preserved.sha
 ./verify
+check_modes
+for item in sandbox/PCSX2/*.ini; do test "$(stat -c %a "$item")" = 600; done
+echo "RC6 directory and credential permissions passed"
 diff -r expected3 "$base/backup"
 sha256sum -c preserved.sha
 ./restore
 diff -r expected3 "$app"
 sha256sum -c preserved.sha
-echo "RC4 layout upgrade and restore passed"
+echo "RC5 layout upgrade and restore passed"
 mv sandbox upgrade-test
 mkdir -p sandbox/homebrew sandbox/PCSX2/NASBridge/logs
 cp -a original sandbox/PCSX2/NASBridge/backup
@@ -128,10 +144,10 @@ cc="$PS5_PAYLOAD_SDK/bin/prospero-clang"
 cp upstream/COPYING.GPLv3 dist/
 cp upstream/ps5/README.md dist/UPSTREAM.md
 cp pack/INSTALL.md README.md ps5sx2-smb.ini dist/
-sed -i 's@NASBridge-install-rc1.txt@PCSX2/NASBridge/logs/install.txt@g; s@/blob/v1.0.0/pack/INSTALL.md@/blob/main/pack/INSTALL.md@g; s@^\*\*v1.0.0 ·@**v1.0.1 RC5 ·@; s@^1. Download and extract .*@1. Extract the candidate archive and follow INSTALL.md. The download links above point to the stable release.@; s@The v1.0.0 binaries.*@This installer creates missing data directories. See INSTALL.md for prerequisites.@' dist/README.md
+sed -i 's@NASBridge-install-rc1.txt@PCSX2/NASBridge/logs/install.txt@g; s@/blob/v1.0.0/pack/INSTALL.md@/blob/main/pack/INSTALL.md@g; s@^\*\*v1.0.0 ·@**v1.0.1 RC6 ·@; s@^1. Download and extract .*@1. Extract the candidate archive and follow INSTALL.md. The download links above point to the stable release.@; s@The v1.0.0 binaries.*@This installer creates missing data directories. See INSTALL.md for prerequisites.@' dist/README.md
 test -s dist/PS5SX2-NASBridge.elf
 test -s dist/Restore-Previous.elf
 test "$(find dist -name '*.elf' | wc -l)" -eq 2
 cd dist
-sha256sum *.txt PCSX2/*.ini PCSX2/resources/GameIndex.yaml PCSX2/resources/shaders/*/* *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-101rc5 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
+sha256sum *.txt PCSX2/*.ini PCSX2/resources/GameIndex.yaml PCSX2/resources/shaders/*/* *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-101rc6 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
 sha256sum -c SHA256SUMS
