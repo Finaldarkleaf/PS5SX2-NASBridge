@@ -14,7 +14,7 @@ permissions:
 jobs:
   compile:
     env:
-      NB_BUILD: nasbridge-smb-52
+      NB_BUILD: nasbridge-smb-53
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -49,11 +49,11 @@ jobs:
           echo "$sdk/bin" >> "$GITHUB_PATH"
           echo "PS5SX2_DEPS=$PWD/deps" >> "$GITHUB_ENV"
           echo "LLVM_PATH=/usr/lib/llvm-18/bin" >> "$GITHUB_ENV"
-      - name: Verify baseline, replacement and rollback
+      - name: Verify baseline, fresh install, upgrade and rollback
         run: bash pack/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: PS5SX2-NASBridge-Test-52
+          name: PS5SX2-NASBridge-Test-53
           include-hidden-files: true
           path: dist/
           if-no-files-found: error

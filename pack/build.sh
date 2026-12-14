@@ -6,37 +6,61 @@ echo "e6ff45d16adf687855cc3b33b0c8a4132b6504360b221e0a34c7e99fb3ba0036  runtime.
 python3 pack/package.py
 clang-18 -I. -DDATA='"sandbox"' pack/install.c assets.S -o verify
 clang-18 -DRESTORE -DDATA='"sandbox"' pack/install.c -o restore
+mkdir sandbox
+reject(){ if "$@"; then exit 1; fi; }
 app=sandbox/homebrew/PPSA99203
-mkdir -p "$app/sce_sys" sandbox/PCSX2 sandbox/homebrew/PPSA99517
+log=sandbox/NASBridge-install-53.txt
+./verify
+grep -F 'Fresh install complete' "$log"
+diff -r dist/PPSA99203 "$app"
+test ! -e sandbox/NASBridge-backup-53
+reject ./verify
+reject ./restore
+diff -r dist/PPSA99203 "$app"
+mv sandbox fresh-test
+mkdir -p "$app/sce_sys" sandbox/PCSX2 sandbox/homebrew/PPSA99517 sandbox/NASBridge-backup-52
+echo preserved > sandbox/NASBridge-backup-52/check
 echo save > sandbox/PCSX2/test
+reject ./verify
+grep -F 'Existing app incomplete' "$log"
+echo 'Test 52' > "$app/.nb52"
 echo old > "$app/eboot.bin"
 cp upstream/ps5/sce_sys/param.json "$app/sce_sys/"
 echo extra > "$app/extra"
 cp -a "$app" original
 reject(){ if "$@"; then exit 1; fi; }
 reject ./restore
-mkdir sandbox/NASBridge-backup-52
+mkdir sandbox/NASBridge-backup-53
 reject ./verify
 diff -r original "$app"
-rmdir sandbox/NASBridge-backup-52
+rmdir sandbox/NASBridge-backup-53
 ./verify
-diff -r original sandbox/NASBridge-backup-52
+diff -r original sandbox/NASBridge-backup-53
 diff -r dist/PPSA99203 "$app"
 test -x "$app/eboot.bin"
 test -x "$app/sce_module/libc.prx"
 reject ./verify
 ./restore
 diff -r original "$app"
-diff -r dist/PPSA99203 sandbox/NASBridge-retired-52
+diff -r dist/PPSA99203 sandbox/NASBridge-retired-53
 reject ./restore
 grep -Fx save sandbox/PCSX2/test
 test -d sandbox/homebrew/PPSA99517
+grep -Fx preserved sandbox/NASBridge-backup-52/check
+grep -F 'Upgrade complete' "$log"
+grep -F 'Previous app restored' "$log"
+mv sandbox upgrade-test
+mkdir -p sandbox/homebrew
+cp -a original sandbox/NASBridge-backup-53
+reject ./verify
+./restore
+diff -r original "$app"
 cc="$PS5_PAYLOAD_SDK/bin/prospero-clang"
-"$cc" -I. pack/install.c assets.S -o dist/Install-NASBridge-52.elf
-"$cc" -DRESTORE pack/install.c -o dist/Restore-Previous-52.elf
+"$cc" -I. pack/install.c assets.S -o dist/Install-NASBridge-53.elf
+"$cc" -DRESTORE pack/install.c -o dist/Restore-Previous-53.elf
 cp upstream/COPYING.GPLv3 dist/
 cp upstream/ps5/README.md dist/UPSTREAM.md
 cp pack/INSTALL.md dist/
 cd dist
-sha256sum *.elf PPSA99203/.nb52 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
+sha256sum *.elf PPSA99203/.nb53 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
 sha256sum -c SHA256SUMS

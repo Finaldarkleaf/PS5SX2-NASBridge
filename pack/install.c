@@ -7,12 +7,13 @@
 #include <stdint.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 #ifndef DATA
 #define DATA "/data"
 #endif
 #define ROOT DATA "/homebrew"
 #define APP ROOT "/PPSA99203"
-#define STAGE ROOT "/.nb52-stage"
+#define STAGE ROOT "/.nb53-stage"
 #ifndef RESTORE
 struct Asset { const char *path; const unsigned char *start, *end; };
 #include "manifest.h"
@@ -44,8 +45,8 @@ static int place(const struct Asset *asset) {
     return chmod(asset->path, (strstr(asset->path,"/eboot.bin") || strstr(asset->path,"/libc.prx")) ? 0755 : 0644);
 }
 #endif
-#define BACK DATA "/NASBridge-backup-52"
-#define HOLD DATA "/NASBridge-retired-52"
+#define BACK DATA "/NASBridge-backup-53"
+#define HOLD DATA "/NASBridge-retired-53"
 static int isdir(const char *path) {
     struct stat st;
     return !lstat(path,&st) && S_ISDIR(st.st_mode);
@@ -55,34 +56,62 @@ static int regular(const char *path) {
     return !lstat(path,&st) && S_ISREG(st.st_mode) && st.st_size>0;
 }
 #define VALID(dir) (isdir(dir) && regular(dir "/eboot.bin") && isdir(dir "/sce_sys") && regular(dir "/sce_sys/param.json"))
-int main(void) {
-    if(!isdir(ROOT)) return 1;
+#define LOG DATA "/NASBridge-install-53.txt"
+static int result(int code,const char *msg) {
 #ifdef RESTORE
-    if(!VALID(BACK) || !absent(HOLD)) return 2;
-    int active=!absent(APP);
-    if(active && (!VALID(APP) || !regular(APP "/.nb52") || rename(APP,HOLD))) return 3;
-    if(rename(BACK,APP)) {
-        if(active && absent(APP)) rename(HOLD,APP);
-        return 4;
-    }
-    puts("Previous PS5SX2 app restored");
+    const char *op="restore";
 #else
-    if(!VALID(APP) || !absent(BACK) || !absent(HOLD) || !absent(APP "/.nb52")) return 2;
-    if(mkdir(STAGE,0755)) return 3;
-    if(mkdir(STAGE "/sce_sys",0755) || mkdir(STAGE "/sce_module",0755)) goto fail;
-    for(size_t i=0;i<sizeof files/sizeof files[0];i++)
-        if(place(files+i)) goto fail;
-    if(!absent(BACK) || rename(APP,BACK)) goto fail;
-    if(!absent(APP) || rename(STAGE,APP)) {
-        if(absent(APP)) rename(BACK,APP);
+    const char *op="install";
+#endif
+    char line[320];
+    int n=snprintf(line,sizeof line,"Test 53 %s [%d] %s\n",op,code,msg);
+    fputs(line,stdout);
+    int fd=open(LOG,O_WRONLY|O_APPEND|O_CREAT|O_NOFOLLOW|O_NONBLOCK,0600);
+    if(fd>=0){
+        struct stat st;
+        if(n>0 && (size_t)n<sizeof line && !fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_nlink==1)
+            (void)write(fd,line,(size_t)n);
+        close(fd);
+    }
+    return code;
+}
+int main(void) {
+#ifndef RESTORE
+    if(absent(ROOT) && mkdir(ROOT,0755))return result(1,"Cannot create homebrew directory");
+#endif
+    if(!isdir(ROOT)) return result(1,"Homebrew directory unavailable");
+    int active=!absent(APP);
+#ifdef RESTORE
+    if(!VALID(BACK))return result(2,"No valid Test 53 upgrade backup. Fresh installs have none");
+    if(!absent(HOLD))return result(3,"Retired folder occupied. Nothing changed");
+    if(active && (!VALID(APP)||!regular(APP "/.nb53")))return result(4,"Active app is not Test 53");
+    if(active && rename(APP,HOLD))return result(5,"Cannot move Test 53 aside");
+    if(!absent(APP)||rename(BACK,APP)){
+        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. Test 53 reinstated");
+        return result(7,"Restore failed. Previous app retained in NASBridge-backup-53");
+    }
+    return result(0,"Previous app restored");
+#else
+    if(!absent(BACK)||!absent(HOLD))return result(2,"Test 53 backup or retired folder occupied. Nothing changed");
+    if(active && !VALID(APP))return result(3,"Existing app incomplete or inaccessible. Nothing changed");
+    if(active && !absent(APP "/.nb53"))return result(4,"Test 53 already present");
+    if(mkdir(STAGE,0755))return result(5,"Staging directory occupied or unavailable");
+    const char *why="Cannot create staging subdirectories";
+    if(mkdir(STAGE "/sce_sys",0755)||mkdir(STAGE "/sce_module",0755))goto fail;
+    for(size_t i=0;i<sizeof files/sizeof files[0];i++){
+        if(place(files+i)){why=files[i].path;goto fail;}
+    }
+    why="Cannot back up previous app";
+    if(active && (!absent(BACK)||rename(APP,BACK)))goto fail;
+    if(!absent(APP)||rename(STAGE,APP)){
+        why="Cannot activate fresh install. Check target directory";
+        if(active)why=absent(APP)&&!rename(BACK,APP)?"Activation failed. Previous app reinstated":"Activation failed. Previous app retained in NASBridge-backup-53";
         goto fail;
     }
-    puts("Installed PS5SX2-NASBridge Test 52");
-    return 0;
+    return result(0,active?"Upgrade complete. Previous app in NASBridge-backup-53":"Fresh install complete. No previous app");
 fail:
-    for(size_t i=0;i<sizeof files/sizeof files[0];i++) unlink(files[i].path);
+    for(size_t i=0;i<sizeof files/sizeof files[0];i++)unlink(files[i].path);
     rmdir(STAGE "/sce_module");rmdir(STAGE "/sce_sys");rmdir(STAGE);
-    return 4;
+    return result(8,why);
 #endif
-    return 0;
 }

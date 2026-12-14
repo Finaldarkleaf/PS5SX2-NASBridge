@@ -1,9 +1,12 @@
-# Test 52 • PS5SX2-NASBridge
+# Test 53 • PS5SX2-NASBridge
 
-Close PS5SX2. Keep a separate copy of /data/homebrew/PPSA99203 and /data/PCSX2 before console testing. This test requires an existing working PPSA99203. Run Install-NASBridge-52.elf once. It verifies the staged files, moves the entire previous app to /data/NASBridge-backup-52 and puts Test 52 in its place. Keep the backup intact. Both apps use the same dashboard entry. Test 51 under PPSA99517 is separate.
+Close PS5SX2 and keep an independent copy of /data/homebrew/PPSA99203 and /data/PCSX2. Run Install-NASBridge-53.elf once. Check the last line of /data/NASBridge-install-53.txt for a new install entry with code [0]. Logging requires a writable /data directory. Errors are also printed to standard output.
 
-To undo, close the app and run Restore-Previous-52.elf. It moves Test 52 to /data/NASBridge-retired-52 and returns the previous folder. Existing backups and retired folders block another install. If interrupted with the app absent and backup present, run restore. The installer and restore tool never change /data/PCSX2. App rollback does not rewind saves or settings.
+- Upgrade on a working console by leaving PPSA99203 in place. The installer moves it intact to /data/NASBridge-backup-53 after checking the staged files. Test 52's backup remains separate. Existing Test 53 backups, retired folders and incomplete app folders block installation.
+- A fresh app install runs when PPSA99203 is absent. There is no rollback backup in this case. Use an empty test setup for a fresh dashboard branding check. This package supplies only the app folder. You still need your compatible launcher and existing emulator resources, BIOS and data.
+- After an upgrade, close the app and run Restore-Previous-53.elf to return to the prior app. It moves Test 53 to /data/NASBridge-retired-53. If interrupted with no active app and a valid Test 53 backup, run restore. Neither tool modifies /data/PCSX2. App rollback does not rewind settings or game progress.
+- The included folder is for manual use with a separate backup. Do not merge folders or run the installer after a manual copy.
 
-The included folder is for inspection or manual installation. Manual installation requires a separate backup and manual restoration. Do not merge folders. The executable is the exact Test 50 build and still identifies itself as such. RetroAchievements Casual only. Dashboard refresh and launch require console testing.
+The app uses the original PPSA99203 entry. An existing dashboard entry may still display old artwork. The installer does not edit dashboard databases. Check the displayed name, icon and background separately from the in-app branding. The exact Test 50 executable still reports nasbridge-smb-50. RetroAchievements Casual only.
 
 [Emulator source and build workflow](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/tree/772cfdb9695ae108954fb6cfdc773b899339edfb). [Runtime](https://github.com/mihawk-99/PS5_Vulkan/tree/3f3ee69) by BlackBearReloaded and Mihawk-99, GPL-3.0-or-later.
