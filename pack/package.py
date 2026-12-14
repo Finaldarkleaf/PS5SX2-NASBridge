@@ -34,7 +34,7 @@ dds.write_bytes(b"DDS "+pack("<36I",*fields)+payload)
 assert dds.stat().st_size==8294548
 decoded=Image.open(dds)
 print(decoded.size,decoded.getchannel("A").getextrema())
-assert decoded.size==src.size and decoded.getchannel("A").getextrema()==(255,255)
+assert decoded.size==src.size and min(decoded.getchannel("A").getextrema())>=254  # BC7 endpoint quantization
 rms=ImageStat.Stat(ImageChops.difference(src,decoded.convert("RGB"))).rms
 print("DDS round-trip RMS by channel",rms)
 assert max(rms)<5
