@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Set the fork product for both RetroAchievements clients before linking."""
+from pathlib import Path
+import re
+import sys
+
+root = Path("upstream")
+match = re.fullmatch(r"nasbridge-smb-([1-9][0-9]*)", sys.argv[1])
+if not match:
+    raise SystemExit("Expected numeric NASBridge test build")
+product = "PS5SX2-NASBridge/0.0." + match[1]
+core = root / "ps5/coreorbis"
+boot = core / "main-boot.cpp"
+src = boot.read_text()
+start = src.index("std::string OrbisUserAgentProduct()\n{")
+end = src.index("\n}", start)
+assert 'std::string("PS5SX2/")' in src[start:end]
+src = src[:start] + 'std::string OrbisUserAgentProduct()\n{\n  return "' + product + '";' + src[end:]
+boot.write_text(src)
+
+# Do not silently lose the shared identity or the Casual-only restriction on rebase.
+runtime = (root / "pcsx2/Achievements.cpp").read_text()
+browser = (core / "orbis-shims/ProsperoAchievementBrowser.cpp").read_text()
+for client in (runtime, browser):
+    assert "HTTPDownloader::Create(Host::GetHTTPUserAgent())" in client
+assert 'return OrbisUserAgentProduct() + " " + clause;' in (root / "pcsx2/Host.cpp").read_text()
+assert 'm_client.user_agent = user_agent;' in (core / "orbis-shims/ProsperoHTTPConsole.cpp").read_text()
+assert 'const bool wanted_hardcore_mode = false;' in runtime
+assert '"ChallengeMode", false' in (core / "orbis-shims/ProsperoAchievements.cpp").read_text()
+print("Checked Casual client product", product)
