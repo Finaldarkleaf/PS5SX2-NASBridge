@@ -1,41 +1,42 @@
 set -euo pipefail
-mkdir -p sample/settings
-echo global > sample/gs.ini
-echo game > sample/settings/game.ini
-ln -s ../gs.ini sample/settings/link.ini
-echo '#include "pack/migrate.h"
-int main(){nb51::migrate("sample");}' > verify.cpp
-clang++-18 -std=c++17 verify.cpp -o migrate
-./migrate
-cmp sample/gs.ini sample/NASBridge/gs.ini
-cmp sample/settings/game.ini sample/NASBridge/settings/game.ini
-test ! -e sample/NASBridge/settings/link.ini
-echo edited > sample/NASBridge/gs.ini
-./migrate
-grep -Fx edited sample/NASBridge/gs.ini
-grep -Fx global sample/gs.ini
-git clone --filter=blob:none https://github.com/mihawk-99/PS5_Vulkan.git driver
-git -C driver checkout 3f3ee69
-native=driver/tooling/native
-clang++-18 -std=c++20 -O2 "$native/libc_builder.cpp" -o runtime-builder
-clang++-18 -std=c++20 -O2 "$native/native_app_builder.cpp" "$native/self_container.cpp" "$native/elf_object.cpp" "$native/sce_module_writer.cpp" -lz -o runtime-tool
-./runtime-builder "$native/runtime/api-surface.txt" "$native/runtime/imports.txt" runtime.raw.elf
-./runtime-tool self --sign --in runtime.raw.elf --out runtime.prx
+echo "8b825f42fe1b790abc26bc5eb268091280290aa80dba98f9dac451b77e3e1811  baseline/eboot.bin" | sha256sum -c -
+(cd previous && sha256sum -c SHA256SUMS)
+cp previous/PPSA99517/sce_module/libc.prx runtime.prx
 echo "e6ff45d16adf687855cc3b33b0c8a4132b6504360b221e0a34c7e99fb3ba0036  runtime.prx" | sha256sum -c -
 python3 pack/package.py
-clang-18 -I. -DROOT='"sandbox"' pack/install.c assets.S -o verify
-mkdir -p sandbox/PPSA99203
-echo original > sandbox/PPSA99203/eboot.bin
+clang-18 -I. -DDATA='"sandbox"' pack/install.c assets.S -o verify
+clang-18 -DRESTORE -DDATA='"sandbox"' pack/install.c -o restore
+app=sandbox/homebrew/PPSA99203
+mkdir -p "$app/sce_sys" sandbox/PCSX2 sandbox/homebrew/PPSA99517
+echo save > sandbox/PCSX2/test
+echo old > "$app/eboot.bin"
+cp upstream/ps5/sce_sys/param.json "$app/sce_sys/"
+echo extra > "$app/extra"
+cp -a "$app" original
+reject(){ if "$@"; then exit 1; fi; }
+reject ./restore
+mkdir sandbox/NASBridge-backup-52
+reject ./verify
+diff -r original "$app"
+rmdir sandbox/NASBridge-backup-52
 ./verify
-diff -r dist/PPSA99517 sandbox/PPSA99517
-if ./verify; then exit 1; fi
-grep -Fx original sandbox/PPSA99203/eboot.bin
-diff -r dist/PPSA99517 sandbox/PPSA99517
-"$PS5_PAYLOAD_SDK/bin/prospero-clang" -I. pack/install.c assets.S -o dist/PS5SX2-NASBridge.elf
-llvm-readelf-18 -h dist/PS5SX2-NASBridge.elf
+diff -r original sandbox/NASBridge-backup-52
+diff -r dist/PPSA99203 "$app"
+test -x "$app/eboot.bin"
+test -x "$app/sce_module/libc.prx"
+reject ./verify
+./restore
+diff -r original "$app"
+diff -r dist/PPSA99203 sandbox/NASBridge-retired-52
+reject ./restore
+grep -Fx save sandbox/PCSX2/test
+test -d sandbox/homebrew/PPSA99517
+cc="$PS5_PAYLOAD_SDK/bin/prospero-clang"
+"$cc" -I. pack/install.c assets.S -o dist/Install-NASBridge-52.elf
+"$cc" -DRESTORE pack/install.c -o dist/Restore-Previous-52.elf
 cp upstream/COPYING.GPLv3 dist/
 cp upstream/ps5/README.md dist/UPSTREAM.md
 cp pack/INSTALL.md dist/
 cd dist
-sha256sum PS5SX2-NASBridge.elf PPSA99517/eboot.bin PPSA99517/sce_*/* > SHA256SUMS
+sha256sum *.elf PPSA99203/.nb52 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
 sha256sum -c SHA256SUMS

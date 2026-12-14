@@ -3,23 +3,20 @@ from pathlib import Path
 from shutil import copyfile
 import json
 root=Path("upstream/ps5")
-out=Path("dist/PPSA99517")
+out=Path("dist/PPSA99203")
 sys=out/"sce_sys"
 sys.mkdir(parents=True)
 (out/"sce_module").mkdir()
 cfg=json.loads((root/"sce_sys/param.json").read_text())
 assert cfg["titleId"]=="PPSA99203"
-cfg.update(titleId="PPSA99517",conceptId="99517",contentId="UP9000-PPSA99517_00-NASBRIDGESX20001",contentVersion="01.000.051",masterVersion="01.00")
+(out/".nb52").write_text("Test 52\n")
 for item in cfg["localizedParameters"].values():
     if isinstance(item,dict): item["titleName"]="PS5SX2-NASBridge"
 (sys/"param.json").write_text(json.dumps(cfg,indent=2)+"\n")
 copyfile("runtime.prx",out/"sce_module/libc.prx")
-copyfile(root/"build-radv/app/eboot.bin",out/"eboot.bin")
-from PIL import Image
-for name,size in [("icon0",(512,512)),("pic1",(3840,2160))]:
-    im=Image.open("pack/"+name+".png").convert("RGB")
-    assert abs(im.width/im.height-size[0]/size[1])<.02
-    im.resize(size,Image.Resampling.LANCZOS).save(sys/(name+".png"))
+copyfile("baseline/eboot.bin",out/"eboot.bin")
+for name in ("icon0.png","pic1.png"):
+    copyfile(Path("previous/PPSA99517/sce_sys")/name,sys/name)
 asm=['.section .rodata']
 hdr=[]
 items=[]

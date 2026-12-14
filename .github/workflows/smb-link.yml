@@ -14,34 +14,32 @@ permissions:
 jobs:
   compile:
     env:
-      NB_BUILD: nasbridge-smb-51
+      NB_BUILD: nasbridge-smb-52
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install tools
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49220145975
+          name: ps5sx2-nasbridge-smb-50-eboot
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49223980645
+          name: PS5SX2-NASBridge-Test-51
+          path: previous
+      - name: Prepare packaging tools
         run: |
-          # LLD 18 ignores -z nodynamic-undefined-weak. Keep Clang 18 for compilation.
-          curl -fsSL --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key -o llvm.asc
-          gpg --show-keys --with-colons llvm.asc | grep -q '6084F3CF814B57C1CF12EFD515CF4D18AF4F7421'
-          sudo install -m 644 llvm.asc /usr/share/keyrings/llvm.asc
-          echo 'deb [signed-by=/usr/share/keyrings/llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main' | sudo tee /etc/apt/sources.list.d/llvm21.list
-          mkdir -p "$RUNNER_TEMP/apt-sources"
-          cp /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list.d/llvm21.list "$RUNNER_TEMP/apt-sources/"
-          apt_options=(-o Dir::Etc::sourceparts="$RUNNER_TEMP/apt-sources" -o Acquire::Retries=3)
-          sudo apt-get "${apt_options[@]}" update
-          sudo apt-get "${apt_options[@]}" install -y clang-18 lld-21 lld-18 llvm-18 libclang-rt-18-dev cmake ninja-build unzip zlib1g-dev python3-pil
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 llvm-18
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
-      - name: Retrieve pinned emulator
-        run: |
           git clone --no-checkout https://github.com/Swordpdf/PS5SX2.git upstream
           git -C upstream checkout fbc5c7ab35fff570484fb0fa3ae3b2610742da27
-          git -C upstream submodule update --init --recursive
-      - name: Prepare SDK and source dependencies
-        run: |
-          mkdir -p deps
           curl --fail --location --retry 3 https://github.com/ps5-payload-dev/sdk/releases/download/v0.44/ps5-payload-sdk.zip -o sdk.zip
           unzip -q sdk.zip -d sdk
           toolchain="$(find "$PWD/sdk" -name prospero.cmake -print -quit)"
@@ -51,230 +49,11 @@ jobs:
           echo "$sdk/bin" >> "$GITHUB_PATH"
           echo "PS5SX2_DEPS=$PWD/deps" >> "$GITHUB_ENV"
           echo "LLVM_PATH=/usr/lib/llvm-18/bin" >> "$GITHUB_ENV"
-          git clone https://github.com/biojppm/rapidyaml.git deps/ryml
-          git -C deps/ryml checkout 0cd25a1
-          git -C deps/ryml submodule update --init --recursive
-          git clone https://github.com/KhronosGroup/glslang.git deps/glslang
-          git -C deps/glslang checkout 275822a6261ee689aadb1da5f09a0ec2f058685c
-          git clone --depth=1 --branch v2026.2 https://github.com/google/shaderc.git deps/shaderc
-      - name: Download host shader tools
-        uses: actions/download-artifact@v4
-        with:
-          name: host-glslang
-          run-id: 49018047390
-          github-token: ${{ github.token }}
-          path: host-shaders
-      - name: Configure shader tools
-        run: |
-          chmod +x host-shaders/bin/*
-          if ! test -x host-shaders/bin/glslangValidator; then
-            ln -s glslang host-shaders/bin/glslangValidator
-          fi
-          echo "$PWD/host-shaders/bin" >> "$GITHUB_PATH"
-      - uses: actions/download-artifact@v4
-        with:
-          name: ps5sx2-baseline-objects
-          run-id: 49025028847
-          github-token: ${{ github.token }}
-          path: upstream/ps5/coreorbis/obj-vk
-      - uses: actions/download-artifact@v4
-        with:
-          name: ps5-glslang-static
-          run-id: 49018710883
-          github-token: ${{ github.token }}
-          path: deps/glslang/build-ps5
-      - uses: actions/download-artifact@v4
-        with:
-          name: ps5-radv-release
-          run-id: 49019907572
-          github-token: ${{ github.token }}
-          path: radv
-      - name: Locate libraries and prepare AGC metadata
-        run: |
-          for pair in PS5_RADV_ARCHIVE:libvulkan_radeon.ps5.a PS5_RADV_PLATFORM:libps5platform.a; do
-            name="${pair%%:*}"
-            file="$(find "$PWD/radv" -name "${pair#*:}" -print -quit)"
-            test -s "$file"
-            echo "$name=$file" >> "$GITHUB_ENV"
-          done
-          builtins="$(clang-18 --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64.a"
-          test -s "$builtins"
-          echo "PS5_RADV_BUILTINS=$builtins" >> "$GITHUB_ENV"
-          lib="$(find "$PWD/deps/glslang/build-ps5" -name libglslang.a -print -quit)"
-          test -s "$lib"
-          echo "GLSLANG_BUILD=$(dirname "$(dirname "$lib")")" >> "$GITHUB_ENV"
-          # Only extract export names. Never compile the symbol listings.
-          symbols=b2a77c09cd71c01f34c790cfbe98c751a13262ad
-          for name in libSceAgc libSceAgcDriver; do
-            curl -fsSL --retry 3 "https://raw.githubusercontent.com/DNNDHH/PS5-3.20_Libs/$symbols/$name.c" -o "$name.c"
-            sed -nE 's/^[[:space:]]*"\.global ([A-Za-z_][A-Za-z_0-9]*)\\n".*$/\1/p' "$name.c" | sort -u > "$name.exports"
-            test -s "$name.exports"
-            wc -l "$name.exports"
-            awk '{print ".globl "$1"\n.type "$1",@function\n"$1":\n.byte 0"}' "$name.exports" > "$name.s"
-            clang-18 -c "$name.s" -o "$name.o"
-            ld.lld-18 -shared -soname "$name.sprx" "$name.o" -o "$PS5_PAYLOAD_SDK/target/lib/$name.so"
-          done
-          test -s upstream/ps5/coreorbis/obj-vk/shim/orbis-shims/OrbisNfs.o
-      - uses: actions/download-artifact@v4
-        with:
-          name: ps5-libsmb2
-          run-id: 49036472049
-          github-token: ${{ github.token }}
-          path: client
-      - name: Integrate read-only SMB into the disc file layer
-        run: |
-          test "$(cat client/revision)" = 3284118c1d94a09cbb87b2457e88dfca27c4fde5
-          git -C upstream apply ../smb/stream.patch
-          cp menu/NBProfiles.h upstream/ps5/coreorbis/orbis-shims/
-          core=upstream/ps5/coreorbis
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('upstream/ps5/coreorbis/main-boot.cpp')
-          s = p.read_text()
-          start = s.index('  if (list.find_first_not_of', s.index('const std::string list = orbis_gs_ini_string("NfsShares")'))
-          end = s.index('  std::vector<std::string> problems;', start)
-          stop = s.index('  return dirs;', end)
-          block = s[end:stop]
-          split = block.index('    if (s.mounted)')
-          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"nasbridge-smb-51\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
-          on_share = "    if (s.url == \"smb://nas\")\n    {\n      status = s.state;\n      if (s.mounted)\n      {\n        report(status + \" - listing folder\");\n        if (DIR* d = opendir(s.mount_point.c_str()))\n        {\n          int count = 0;\n          while (const dirent* e = readdir(d))\n          {\n            const char* ext = strrchr(e->d_name, '.');\n            if (ext && (!strcasecmp(ext, \".iso\") || !strcasecmp(ext, \".chd\"))) ++count;\n          }\n          closedir(d);\n          status += \" - \" + std::to_string(count) + \" ISO/CHD entries in top folder\";\n        }\n        else status += \" - directory open failed, errno \" + std::to_string(errno);\n      }\n    }\n"
-          after = '  report(status);\n  sys_notify(status.c_str());\n'
-          s = s[:start] + before + block[:split] + on_share + block[split:] + after + s[stop:]
-          s = '#include "orbis-shims/NBProfiles.h"\n' + s.replace('fopen("/data/ps5sx2-smb.ini", "rb")','fopen(nbprofiles::path("/data/ps5sx2-smb.ini",nbprofiles::active("/data/ps5sx2-smb.ini")).c_str(), "rb")').replace('SMB: cannot read /data/ps5sx2-smb.ini','SMB: cannot read selected profile')
-          p.write_text(s)
-          PY
-          clang++-18 -std=c++20 menu/test.cpp -o /tmp/test-menu
-          /tmp/test-menu
-          clang++-18 -std=c++20 menu/protect_test.cpp -o /tmp/test-protect
-          (cd /tmp && ./test-protect)
-          clang++-18 -std=c++20 menu/state_test.cpp -o /tmp/test-state
-          /tmp/test-state
-          sed -n '/^static bool NbWriteAuto(/,/^}$/p' menu/runtime.inc > /tmp/write-auto.inc
-          clang++-18 -std=c++20 -O1 -I/tmp menu/replace_test.cpp -o /tmp/test-replace
-          /tmp/test-replace
-          clang++-18 -std=c++20 -O2 menu/index_test.cpp -o /tmp/index-test
-          /tmp/index-test
-          python3 smb/cache.py
-          python3 menu/index.py
-          clang++-18 -std=c++20 -O2 -Iupstream/ps5/frontend menu/preview_test.cpp upstream/ps5/frontend/fe_text.cpp -o /tmp/test-preview
-          /tmp/test-preview
-          python3 menu/apply.py
-          python3 menu/vu_restore.py
-          clang++-18 -std=c++20 menu/vu_test.cpp -o /tmp/vu-test
-          /tmp/vu-test
-          python3 menu/shelf.py
-          python3 menu/brand.py
-          python3 menu/library.py
-          python3 menu/grid.py
-          python3 menu/home.py
-          python3 menu/ra_identity.py "$NB_BUILD"
-          python3 menu/account.py
-          python3 pack/identity.py
-          (
-            cd upstream
-            export CXX=clang++-18
-            here="$PWD/ps5/coreorbis/tests/achievements"
-            root="$PWD"
-            work=$(mktemp -d)
-            cxx=clang++-18
-            flags=(-std=c++20 -O1 -g -fsanitize=undefined -ffunction-sections -fdata-sections
-              -msse4.1 -I"$root" -I"$root/pcsx2" -I"$root/3rdparty/fmt/include"
-              -I"$root/3rdparty/fast_float/include" -I"$root/3rdparty/simpleini/include")
-            "$cxx" "${flags[@]}" "$here/test_account.cpp" \
-              "$root/ps5/coreorbis/orbis-shims/ProsperoAchievements.cpp" \
-              "$root/pcsx2/INISettingsInterface.cpp" "$root/common/MemorySettingsInterface.cpp" \
-              "$root/common/Error.cpp" "$root/common/SmallString.cpp" "$root/common/StringUtil.cpp" \
-              "$root/3rdparty/fmt/src/format.cc" -Wl,--gc-sections -lpthread -o "$work/account"
-            "$work/account" "$work/account-data"
-            "$cxx" "${flags[@]}" "$here/denied_test.cpp" \
-              -I"$root/ps5/coreorbis/orbis-shims" "$here/denied.cpp" \
-              "$root/pcsx2/INISettingsInterface.cpp" "$root/common/MemorySettingsInterface.cpp" \
-              "$root/common/Error.cpp" "$root/common/SmallString.cpp" "$root/common/StringUtil.cpp" \
-              "$root/3rdparty/fmt/src/format.cc" -Wl,--gc-sections -lpthread -o "$work/account"
-            "$work/account" "$work/denied-data"
-            echo "Permission denied fallback passed"
-            echo "Account storage and simulated login passed"
-          )
-          clang++-18 -std=c++20 -I/tmp menu/home_test.cpp -o /tmp/test-home
-          /tmp/test-home
-          clang++-18 -std=c++20 menu/grid_test.cpp -o /tmp/test-grid
-          /tmp/test-grid
-          clang++-18 -std=c++20 -I/tmp menu/library_test.cpp -o /tmp/test-library
-          /tmp/test-library
-          echo >> "$core/Makefile.vk"
-          echo 'obj-vk/shim/orbis-shims/OrbisNfs.o: CXXFLAGS += -DORBIS_NFS_WRAP_DIRS -I$(GITHUB_WORKSPACE)/client/include' >> "$core/Makefile.vk"
-          make -C "$core" -f Makefile.vk -j2 obj-vk/shim/orbis-shims/ProsperoAchievements.o obj-vk/pcsx2/MTVU.o obj-vk/pcsx2/SaveState.o obj-vk/frontend/fe_games.o obj-vk/frontend/fe_ps5.o obj-vk/frontend/fe_covers.o obj-vk/frontend/fe_app.o obj-vk/frontend/fe_settings.o obj-vk/frontend/fe_options.o obj-vk/tests/ctest/core/StubHost.o obj-vk/shim/orbis-shims/OrbisNfs.o obj-vk/pcsx2/GS/Renderers/Common/GSRenderer.o
-      - name: Link and sign experimental executable
-        run: |
-          set -o pipefail
-          export LLD=ld.lld-21
-          export LLD_EXTRA="--no-dynamic-linker -z nodynamic-undefined-weak"
-          core=upstream/ps5/coreorbis
-          # NFS handles remote FILEs first. Forward other closes/flushes to
-          # RADV's memory stream wrappers, which call the real libc functions.
-          llvm-objcopy-18 --redefine-sym __wrap_fclose=radv_wrap_fclose \
-            --redefine-sym __wrap_fflush=radv_wrap_fflush "$PS5_RADV_PLATFORM" platform.a
-          export PS5_RADV_PLATFORM="$PWD/platform.a"
-          nfs="$core/obj-vk/shim/orbis-shims/OrbisNfs.o"
-          # RADV's --defsym redirects these calls straight to local storage.
-          # Supply concrete network-aware entry points and route only their
-          # local fallbacks to the matching platform functions.
-          sed -i 's/    radv_flags+=("--defsym=\$name=ps5_\$name")/    case "$name" in opendir|readdir|closedir|access) ;; *) radv_flags+=("--defsym=$name=ps5_$name") ;; esac/' "$core/link-radv.sh"
-          grep -F 'case "$name" in opendir|readdir|closedir|access)' "$core/link-radv.sh"
-          redirects=()
-          for fn in opendir readdir closedir access; do
-            redirects+=(--redefine-sym "__wrap_$fn=$fn" --redefine-sym "__real_$fn=ps5_$fn")
-          done
-          llvm-objcopy-18 "${redirects[@]}" --redefine-sym __real_fclose=radv_wrap_fclose \
-            --redefine-sym __real_fflush=radv_wrap_fflush "$nfs"
-          while IFS= read -r name || [[ -n "$name" ]]; do
-            [[ -z "$name" || "$name" == \#* ]] && continue
-            [[ "$name" == fclose || "$name" == fflush || "$name" == access ]] && continue
-            LLD_EXTRA+=" --wrap=$name"
-          done < "$core/orbis-shims/OrbisNfs.wrap"
-          LLD_EXTRA+=" $PWD/client/libsmb2.a"
-          PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG="$NB_BUILD" ORBIS_TEST_BUILD=0 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
-          test -s upstream/ps5/build-radv/app/eboot.bin
-          grep -aqF "PS5SX2-NASBridge/0.0.${NB_BUILD##*-}" upstream/ps5/build-radv/build/llvm-pie.elf
-          for symbol in smb2_pread opendir readdir closedir access __wrap_fopen radv_wrap_fclose; do
-            grep -E " [Tt] $symbol$" upstream/ps5/build-radv/build/llvm-pie.nm
-          done
-          nmfile=upstream/ps5/build-radv/build/llvm-pie.nm
-          for fn in opendir readdir closedir access; do
-            entry=$(awk -v f="$fn" '$3==f && $2~/^[Tt]$/ {print $1}' "$nmfile")
-            localfn=$(awk -v f="ps5_$fn" '$3==f && $2~/^[Tt]$/ {print $1}' "$nmfile")
-            echo "$fn network=$entry local=$localfn"
-            test -n "$entry" && test -n "$localfn" && test "$entry" != "$localfn" || exit 1
-          done
-          llvm-nm-18 -u "$core/obj-vk/frontend/fe_games.o" > frontend-imports.txt
-          for fn in opendir readdir closedir; do
-            grep -E " U $fn$" frontend-imports.txt
-          done
-      - name: Inspect console ELF and record runtime dependencies
-        run: |
-          cd upstream/ps5/build-radv/build
-          test -s eboot-console-ready.elf
-          llvm-readelf-18 -h -l -d eboot-console-ready.elf > elf-report.txt
-          grep -E 'Class:|Machine:|Entry point|NEEDED' elf-report.txt
-          sha256sum eboot-console-ready.elf > SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: nasbridge-smb-51-console-elf-inspection
-          path: |
-            upstream/ps5/build-radv/build/eboot-console-ready.elf
-            upstream/ps5/build-radv/build/elf-report.txt
-            upstream/ps5/build-radv/build/SHA256SUMS
-          if-no-files-found: error
-      - name: Package and test side-by-side installer
+      - name: Verify baseline, replacement and rollback
         run: bash pack/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: PS5SX2-NASBridge-Test-51
+          name: PS5SX2-NASBridge-Test-52
+          include-hidden-files: true
           path: dist/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: link-diagnostics
-          path: link.log
-          if-no-files-found: ignore
