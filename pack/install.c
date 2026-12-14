@@ -160,9 +160,9 @@ int main(void) {
     if(active && rename(HOLD,BACK))return result(7,"Previous app restored. Preserve .swap for recovery");
     return result(0,"Previous app restored");
 #else
+    if(prepare_data())return 9;
     if(active && !VALID(APP))return result(3,"Existing app incomplete or inaccessible. Nothing changed");
     if(active && !absent(APP "/.nb-101rc3"))return result(4,"NASBridge 1.0.1 RC3 already present");
-    if(prepare_data())return 9;
     int rotate=!absent(BACK);
     if(!absent(HOLD)||(rotate&&(!active||!VALID(BACK))))return result(2,"Check backup or .swap before retrying");
     if(mkdir(STAGE,0755))return result(5,"Staging directory occupied or unavailable");
