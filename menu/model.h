@@ -33,7 +33,17 @@ inline bool restrictedOption(const std::string& key) {
            key=="PS5SX2/LoadButton2" || key=="EmuCore/Speedhacks/EECycleRate" ||
            key=="EmuCore/Speedhacks/EECycleSkip";
 }
-inline constexpr int trackW=468, trackH=86;
+inline constexpr int trackW=504, trackH=312;
+inline std::atomic<int> pinCorner{3},pinScale{1};
+struct Pins {
+    std::vector<unsigned> ids;
+    bool has(unsigned id) const {return std::find(ids.begin(),ids.end(),id)!=ids.end();}
+    bool add(unsigned id) {
+        if(!id || has(id) || ids.size()>=3) return false;
+        ids.push_back(id);return true;
+    }
+    void drop(unsigned id) {ids.erase(std::remove(ids.begin(),ids.end(),id),ids.end());}
+};
 inline std::shared_ptr<const Pixels> trackSurface;
 inline std::atomic<unsigned> trackRevision{0};
 inline uint32_t grayscale(uint32_t c) {

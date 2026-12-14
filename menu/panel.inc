@@ -26,8 +26,10 @@ template<bool tracking> static void DrawNasBridgePanel()
     float scale=std::min(ww/1920.f,wh/1080.f);
     float x=std::floor((ww-W*scale)/2),y=std::floor((wh-H*scale)/2);
     if(tracking) {
-        x=(nb::corner.load()&1)?ww-(W+32)*scale:32*scale;
-        y=wh-(H+34)*scale;
+        int corner=nb::pinCorner.load();
+        scale*=0.8f+0.2f*nb::pinScale.load();
+        x=(corner&1)?32*scale:ww-(W+32)*scale;
+        y=corner>=2?wh-(H+34)*scale:34*scale;
     }
     OrbisVkPresentBlend(tex,GSVector4(0,0,1,1),GSVector4(x,y,x+W*scale,y+H*scale));
 }

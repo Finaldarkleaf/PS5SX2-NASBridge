@@ -4,6 +4,11 @@
 #include "shelf.h"
 #include <cassert>
 int main() {
+    nb::Pins pins;
+    assert(!pins.add(0) && pins.add(1) && !pins.add(1));
+    assert(pins.add(2) && pins.add(3) && !pins.add(4));
+    pins.drop(2);assert(pins.add(4) && !pins.has(2));
+    assert((pins.ids==std::vector<unsigned>{1,3,4}));
     assert(nb::restrictedOption("PS5SX2/LoadButton2"));
     assert(nb::restrictedOption("EmuCore/EnableCheats"));
     assert(!nb::restrictedOption("upscale_multiplier"));

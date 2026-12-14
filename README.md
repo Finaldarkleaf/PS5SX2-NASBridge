@@ -2,6 +2,12 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 45 — Three achievement trackers
+
+Use L2 + Down → Achievements. R3 toggles a locked goal, up to three per game. Pins are stored locally by RetroAchievements game ID, shared by accounts on this console. Unlocked goals leave the tracker automatically. Cards use grayscale badges when available and show the objective when no measured progress is supplied.
+
+Scroll below Timed auto-save on Gameplay for tracker position, size, background opacity and progress bars. These preferences apply across games independently of the FPS box. The default is bottom left at 100% scale with 88% background opacity. Pins and preferences use /data/PCSX2/nb-tracker-*.txt. Casual only. Console validation pending.
+
 ## Test 44 — Gameplay tracker fix
 
 Test 43 showed the pin in the pause menu but missed gameplay frames. Test 44 prepares the text on R3 and draws it on the normal and generated gameplay paths, including when FPS is hidden. The panel is at the bottom opposite the configured FPS side. Press Circle to resume. R3 on the same row clears the pin. Console verification pending.

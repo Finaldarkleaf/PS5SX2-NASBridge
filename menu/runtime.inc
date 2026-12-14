@@ -76,21 +76,104 @@ static bool NbWriteAuto(const std::string& autoPath,std::string& msg) {
 }
 // The CPU thread owns pins and font. The render thread sees immutable pixel buffers.
 static fe::Fonts& NbFont() { static fe::Fonts font;return font; }
-static unsigned nbPin=0,nbPinGame=0,nbGeneration=0;
-static std::string nbLastLine;
-static void NbClearPin() {
-    nbPin=nbPinGame=0;nbLastLine.clear();
-    nb::trackRevision=0;
+#include <cstdlib>
+static bool NbFontReady() {
+    auto& font=NbFont();
+    static const bool ready=font.Init(fe_font_text,fe_font_text_end-fe_font_text,fe_font_icons,fe_font_icons_end-fe_font_icons);
+    return ready;
 }
-template<class Entry> static void NbDrawPin(const Entry& a) {
-    std::string detail=a.measured.empty()?a.description:"Progress   "+a.measured;
-    if(detail.empty()) detail="Locked";
-    if(detail==nbLastLine) return;
+static nb::Pins nbPins;
+static unsigned nbPinGame=0,nbGeneration=0;
+static int nbOpacity=2,nbBars=1;
+static std::string nbLastLine;
+struct NbBadge {unsigned id=0,tries=0; nb::Image img;};
+static NbBadge nbBadges[3];
+static std::string NbPinFile(unsigned game) {
+    return "/data/PCSX2/nb-tracker-"+std::to_string(game)+".txt";
+}
+static bool NbWritePins(unsigned game) {
+    auto name=NbPinFile(game),tmp=name+".tmp";
+    FILE* f=std::fopen(tmp.c_str(),"wb");
+    if(!f) return false;
+    bool ok=true;
+    if(!game) ok=std::fprintf(f,"%d %d %d %d\n",nb::pinCorner.load(),nb::pinScale.load(),nbOpacity,nbBars)>0;
+    else for(auto id:nbPins.ids) ok&=std::fprintf(f,"%u\n",id)>0;
+    return std::fclose(f)==0 && ok && std::rename(tmp.c_str(),name.c_str())==0;
+}
+static void NbPrefs() {
+    static bool done=false;
+    if(done) return;
+    done=true;
+    if(FILE* f=std::fopen(NbPinFile(0).c_str(),"rb")) {
+        char buf[32]={};
+        if(std::fgets(buf,sizeof(buf),f) && std::strlen(buf)>=7 &&
+           buf[0]>='0' && buf[0]<='3' && buf[2]>='0' && buf[2]<='2' &&
+           buf[4]>='0' && buf[4]<='3' && buf[6]>='0' && buf[6]<='1') {
+            nb::pinCorner=buf[0]-'0';nb::pinScale=buf[2]-'0';nbOpacity=buf[4]-'0';nbBars=buf[6]-'0';
+        }
+        std::fclose(f);
+    }
+}
+static void NbPinSession(unsigned game) {
+    NbPrefs();
+    if(nbPinGame==game) return;
+    nbPinGame=game;nbPins.ids.clear();nbLastLine.clear();nb::trackRevision=0;
+    for(auto& badge:nbBadges) badge={};
+    if(!game) return;
+    if(FILE* f=std::fopen(NbPinFile(game).c_str(),"rb")) {
+        char buf[32];
+        for(int i=0;i<3 && std::fgets(buf,sizeof(buf),f);++i) nbPins.add(unsigned(std::strtoul(buf,nullptr,10)));
+        std::fclose(f);
+    }
+}
+static void NbRenderPins(const fe::GameAchievementsState& snapshot) {
+    if(!nbPinGame || snapshot.game_id!=nbPinGame || !NbFontReady()) return;
+    std::vector<const fe::GameAchievement*> entries;
+    auto previous=nbPins.ids;
+    for(auto id:previous) for(const auto& a:snapshot.entries) if(a.id==id) {
+        if(a.unlocked) nbPins.drop(id);
+        else entries.push_back(&a);
+        break;
+    }
+    if(previous!=nbPins.ids) NbWritePins(nbPinGame);
+    if(entries.empty()) {nb::trackRevision=0;nbLastLine.clear();return;}
+    std::string key;
+    for(size_t i=0;i<entries.size();++i) {
+        const auto& a=*entries[i];
+        auto& b=nbBadges[i];
+        if(b.id!=a.id) {b={};b.id=a.id;}
+        if(b.img.pixels.empty() && b.tries<6) {
+            ++b.tries;
+            auto bytes=Achievements::GetPS5AchievementBadge(a.id);
+            fe::CoverImage art;
+            if(!bytes.empty() && fe::CoverService::Decode(bytes,96,art,512) && art.width>0 && art.height>0 &&
+                art.rgba.size()==size_t(art.width)*art.height*4) {
+                b.img.w=art.width;b.img.h=art.height;b.img.pixels.resize(art.rgba.size()/4);
+                std::memcpy(b.img.pixels.data(),art.rgba.data(),art.rgba.size());
+                for(auto& px:b.img.pixels) px=nb::grayscale(px);
+            }
+        }
+        key+=std::to_string(a.id)+":"+a.measured+(b.img.pixels.empty()?"-":"+")+";";
+    }
+    if(key==nbLastLine) return;
     constexpr int W=nb::trackW,H=nb::trackH;
-    auto out=std::make_shared<nb::Pixels>(W*H,0xe0201712u);
+    auto out=std::make_shared<nb::Pixels>(W*H,0);
+    int top=nb::pinCorner.load()>=2?H-104*int(entries.size()):0;
+    for(size_t index=0;index<entries.size();++index,top+=104) {
+    const auto& a=*entries[index];
+    const auto& icon=nbBadges[index].img;
+    int left=icon.pixels.empty()?20:90;
+    unsigned opacity[]={128,178,224,255};
+    for(int y=0;y<96;++y) {
+        int inset=0,dy=std::max(0,15-std::min(y,95-y));
+        while((15-inset)*(15-inset)+dy*dy>225) ++inset;
+        std::fill_n(out->data()+(top+y)*W+inset,W-2*inset,(opacity[nbOpacity]<<24)|0x201712u);
+    }
+    if(!icon.pixels.empty()) for(int y=0;y<64;++y) for(int x=0;x<64;++x)
+        (*out)[(top+14+y)*W+13+x]=icon.pixels[(y*icon.h/64)*icon.w+x*icon.w/64]|0xff000000u;
     auto line=[&](std::string str,int y,int size,uint32_t color){
         auto& font=NbFont();
-        while(!str.empty() && font.Measure(str.c_str(),size)>W-42) {
+        while(!str.empty() && font.Measure(str.c_str(),size)>W-left-16) {
             size_t n=str.size()-1;
             while(n && (str[n]&0xc0)==0x80) --n;
             str.resize(n);
@@ -101,46 +184,51 @@ template<class Entry> static void NbDrawPin(const Entry& a) {
         font.Raster(str.c_str(),size,mask,w,h,base);
         if(w<=0 || h<=0 || mask.size()<size_t(w)*h) return;
         for(int j=0;j<h;++j) for(int i=0;i<w;++i) {
-            int yy=y+j-h/2;
-            if(unsigned(yy)>=H || i+20>=W) continue;
+            int yy=top+y+j-h/2;
+            if(unsigned(yy)>=H || i+left>=W) continue;
             unsigned alpha=mask[j*w+i];
             if(!alpha) continue;
-            auto& dst=(*out)[yy*W+i+20];
+            auto& dst=(*out)[yy*W+i+left];
             uint32_t c=0xff000000u;
             for(int shift:{0,8,16}) c|=((((color>>shift)&255)*alpha+((dst>>shift)&255)*(255-alpha))/255)<<shift;
             dst=c;
         }
     };
-    for(int y=10;y<H-10;++y) (*out)[y*W+5]=(*out)[y*W+6]=0xffffbca8u;
-    line(a.title,21,23,0xffffffff);
+
+    line(a.title,22,23,0xffffffff);
+    std::string detail=a.measured.empty()?a.description:"Progress   "+a.measured;
     size_t cut=detail.size();
-    while(cut && NbFont().Measure(detail.substr(0,cut).c_str(),18)>W-42) {
+    while(cut && NbFont().Measure(detail.substr(0,cut).c_str(),18)>W-left-16) {
         auto split=detail.rfind(' ',cut-1);
         if(split==std::string::npos || !split) break;
         cut=split;
     }
-    line(detail.substr(0,cut),cut<detail.size()?48:57,18,0xffffd7c9);
-    if(cut<detail.size()) line(detail.substr(cut+1),70,18,0xffffd7c9);
+    line(detail.substr(0,cut),cut<detail.size()?48:55,18,0xffffd7c9);
+    if(cut<detail.size()) line(detail.substr(cut+1),69,18,0xffffd7c9);
+    if(nbBars && !a.measured.empty() && a.percent>=0 && a.percent<=100) {
+        int width=W-left-18;
+        auto bar=out->data()+(top+80)*W+left;
+        for(int y=0;y<5;++y) {
+            std::fill_n(bar+y*W,width,0xff554440u);
+            std::fill_n(bar+y*W,int(width*a.percent/100.f),0xffffbca8u);
+        }
+    }
+    }
     {std::lock_guard guard(nb::lock);nb::trackSurface=out;}
-    nbLastLine=detail;nb::trackRevision=++nbGeneration;
+    nbLastLine=key;nb::trackRevision=++nbGeneration;
 }
 static void NbTrackTick() {
-    if(!nbPin || nb::active || VMManager::GetState()!=VMState::Running) return;
+    if(nb::active || VMManager::GetState()!=VMState::Running) return;
     using Clock=std::chrono::steady_clock;
     static Clock::time_point next{};
     auto now=Clock::now();
-    if(now<next && !nbLastLine.empty()) return;
+    if(now<next) return;
     next=now+std::chrono::seconds(1);
-    if(Achievements::IsHardcoreModeActive()) {NbClearPin();return;}
-    auto snapshot=Achievements::GetPS5GameAchievements();
-    if(snapshot.busy && !snapshot.game_id) return;
-    if(snapshot.game_id!=nbPinGame) {NbClearPin();return;}
-    for(const auto& a:snapshot.entries) if(a.id==nbPin) {
-        if(a.unlocked) {NbClearPin();return;}
-        NbDrawPin(a);
-        return;
-    }
-    NbClearPin();
+    unsigned game=0;
+    {auto guard=Achievements::GetLock();
+     if(Achievements::HasActiveGame() && !Achievements::IsHardcoreModeActive()) game=Achievements::GetGameID();}
+    NbPinSession(game);
+    if(!nbPins.ids.empty()) NbRenderPins(Achievements::GetPS5GameAchievements());
 }
 void NbResumeTick(bool userAction) {
     NbTrackTick();
@@ -156,7 +244,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 44 timed save "+serial,true);
+                nbstate::report("Test 45 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -251,8 +339,8 @@ static void NbLoop()
     game.title=nb::gameTitle.empty()?game.stem:nb::gameTitle;
     if(game.title.empty()) game.title="PS2 system menu";
     auto& font=NbFont();
-    static const bool ready=font.Init(fe_font_text,fe_font_text_end-fe_font_text,fe_font_icons,fe_font_icons_end-fe_font_icons);
-    if(!ready) {
+    NbPrefs();
+    if(!NbFontReady()) {
         nb_paused=false;nb::active=false;VMManager::SetPaused(false);return;
     }
     const auto cover=NbCover(game,font);
@@ -316,12 +404,13 @@ static void NbLoop()
     nb::Image badge;
     auto refreshSet=[&]{
         achievements=Achievements::GetPS5GameAchievements();
+        if(!achievements.busy) NbPinSession(Achievements::IsHardcoreModeActive()?0:achievements.game_id);
         progress.update(achievements.entries,filter,order);
     };
     const int shortcuts=game.stem.empty()?7:8;
     int cheatFilter=0;
     std::vector<int> cheats;
-    auto rowCount=[&]{return page==0?shortcuts+2:page==5?std::max(1,int(progress.visible.size())):page==6?int(cheats.size())+1:page==1?10:page<4?1:page==4?10:int(pages[page].rows.size());};
+    auto rowCount=[&]{return page==0?shortcuts+2:page==5?std::max(1,int(progress.visible.size())):page==6?int(cheats.size())+1:page==1?10:page<4?1:page==4?14:int(pages[page].rows.size());};
     auto draw=[&]{
         nb::Frame f;
         auto& p=pages[page];
@@ -404,9 +493,14 @@ static void NbLoop()
             add(7,"Game shortcuts","Configure");
             int period=nbstate::minutes[nbstate::interval.load()];
             add(9,"Timed auto-save",period?std::to_string(period)+" min":"Off");
+            add(10,"Tracker position",corners[nb::pinCorner.load()]);
+            add(11,"Tracker size",std::to_string(80+20*nb::pinScale.load())+"%");
+            const char* opacityNames[]={"50%","70%","88%","100%"};
+            add(12,"Tracker opacity",opacityNames[nbOpacity]);
+            add(13,"Tracker progress bars",nbBars?"On":"Off");
             add(8,"Auto-resume (all games)",nbstate::skip?"On":"Off");
             f.hint="Left / Right   Change      Cross   Select";
-            if(msg.empty()) f.status=row==0?"Separate automatic save. Manual slots stay untouched.":
+            if(msg.empty()) f.status=row>=10?"All games. Pin up to three goals with R3 in Achievements.":row==0?"Separate automatic save. Manual slots stay untouched.":
                 row==1?"Changes internal resolution only. Relaunch if needed.":
                 row==9?"May briefly pause gameplay. Three backups per disc.":
                 row==8?"Cross resumes automatically. R3 then Triangle shows launch choices.":
@@ -426,7 +520,7 @@ static void NbLoop()
                 for(int i=base;i<int(list.size()) && i<base+9;++i) {
                     const auto& a=achievements.entries[list[i]];
                     std::string value=a.unlocked?"Unlocked":a.measured.empty()?"Locked":a.measured;
-                    add(i,(nbPin && nbPin==a.id && nbPinGame==achievements.game_id?"[Pin] ":"")+a.title,value+"   "+std::to_string(a.points)+" pts");
+                    add(i,(nbPins.has(a.id) && nbPinGame==achievements.game_id?"[Pin] ":"")+a.title,value+"   "+std::to_string(a.points)+" pts");
                 }
                 const auto& selected=achievements.entries[list[row]];
                 f.status=msg.empty()?selected.description:msg;
@@ -483,7 +577,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 44: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 45: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -537,13 +631,17 @@ static void NbLoop()
             progress.update(achievements.entries,filter,order);
         } else if(page==5 && k==4 && !progress.visible.empty()) {
             const auto& item=achievements.entries[progress.visible[row]];
-            if(nbPin && nbPin==item.id) {NbClearPin();msg="Tracker off";}
-            else if(item.unlocked) msg="Choose a locked achievement to track";
-            else if(Achievements::IsHardcoreModeActive()) msg="Tracking is available in Casual only";
+            if(Achievements::IsHardcoreModeActive()) msg="Tracking is available in Casual only";
             else if(item.id && achievements.game_id) {
-                NbClearPin();nbPinGame=achievements.game_id;nbPin=item.id;
-                NbDrawPin(item);
-                msg=(nb::corner.load()&1)?"Pinned bottom right. Circle to resume. R3 to unpin.":"Pinned bottom left. Circle to resume. R3 to unpin.";
+                NbPinSession(achievements.game_id);
+                bool remove=nbPins.has(item.id);
+                if(remove) nbPins.drop(item.id);
+                else if(item.unlocked) {msg="Choose a locked achievement to track";draw();continue;}
+                else if(!nbPins.add(item.id)) {msg="Three pins in use. Unpin one with R3 first.";draw();continue;}
+                nbLastLine.clear();
+                NbRenderPins(achievements);
+                msg=std::to_string(nbPins.ids.size())+"/3 pinned. Circle to resume.";
+                if(!NbWritePins(nbPinGame)) msg="Pins changed for this session only. Save failed.";
             }
         } else if(page==5 && k==0x8000) {
             filter=(filter+1)%4;
@@ -622,7 +720,7 @@ static void NbLoop()
             bool ok=false;
             if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
                 auto stats=OrbisNfs::GetStats();
-                int written=fprintf(out,"nasbridge-smb-44\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
+                int written=fprintf(out,"nasbridge-smb-45\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
                     unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
                     (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
                     nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));
@@ -632,7 +730,15 @@ static void NbLoop()
         } else if(page==4 && (k==32 || k==128 || k==0x4000)) {
             int step=k==128?-1:1;
             bool ok=true;
-            if(row==9) {
+            if(row>=10) {
+                if(row==10) nb::pinCorner=nb::wrap(nb::pinCorner.load()+step,4);
+                if(row==11) nb::pinScale=nb::wrap(nb::pinScale.load()+step,3);
+                if(row==12) nbOpacity=nb::wrap(nbOpacity+step,4);
+                if(row==13) nbBars=!nbBars;
+                nbLastLine.clear();
+                if(!nbPins.ids.empty()) NbRenderPins(Achievements::GetPS5GameAchievements());
+                ok=NbWritePins(0);
+            } else if(row==9) {
                 int next=nb::wrap(nbstate::interval.load()+step,5);
                 ok=saveOption("PS5SX2/NBInterval",next);
                 if(ok) {nbstate::interval=next;nbstate::timer={};}
