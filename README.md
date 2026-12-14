@@ -2,6 +2,14 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 39 — Achievement progress and cheat controls
+
+[Download Test 39](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49198571569/artifacts/16711078565). Close the app and replace only /data/homebrew/PPSA99203/eboot.bin.
+
+In Quick Settings press Triangle from the first page. Square cycles All, Locked and Unlocked. Totals cover the full set. The unknown emulator warning appears separately. Pause on an entry to request its badge. The cover stays visible if the badge is unavailable.
+
+R1 opens Cheats. Green dots show enabled groups. Cross again confirms enabling a cheat with RetroAchievements active or disabling all groups for this game. Relaunch to apply. Console verification pending.
+
 ## Test 38 — In-game achievements and cheats
 
 [Download Test 38](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49197081933/artifacts/16711360658). Close the app and replace only /data/homebrew/PPSA99203/eboot.bin. The separate ELF inspection artifact is experimental. Return to shelf still depends on /app0/eboot.bin.
