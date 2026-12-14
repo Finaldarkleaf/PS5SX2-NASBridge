@@ -2,6 +2,10 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 46 — Tracker controls
+
+In Achievements, cycle Square to Pinned. R3 removes one goal. Press Cross twice to clear this game's pins. Other filters retain Cross to refresh. Gameplay adds Show tracker, Compact tracker (badges and titles), and optional auto-dimming to half opacity after a minute of unchanged progress. Resume or a progress update restores brightness. A completed pin briefly highlights in green and slides before leaving the tracker. Existing pins and layout preferences carry over.
+
 ## Test 45 — Three achievement trackers
 
 Use L2 + Down → Achievements. R3 toggles a locked goal, up to three per game. Pins are stored locally by RetroAchievements game ID, shared by accounts on this console. Unlocked goals leave the tracker automatically. Cards use grayscale badges when available and show the objective when no measured progress is supplied.

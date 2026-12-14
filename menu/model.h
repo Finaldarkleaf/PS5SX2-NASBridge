@@ -45,7 +45,7 @@ struct Pins {
     void drop(unsigned id) {ids.erase(std::remove(ids.begin(),ids.end(),id),ids.end());}
 };
 inline std::shared_ptr<const Pixels> trackSurface;
-inline std::atomic<unsigned> trackRevision{0};
+inline std::atomic<unsigned> trackRevision{0},flashRevision{0};
 inline uint32_t grayscale(uint32_t c) {
     unsigned y=(77*(c&255)+150*((c>>8)&255)+29*((c>>16)&255))>>8;
     return (c&0xff000000u)|(y*0x10101u);
