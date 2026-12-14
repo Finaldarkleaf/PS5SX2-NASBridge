@@ -11,58 +11,61 @@ clang-18 -DRESTORE -DDATA='"sandbox"' pack/install.c -o restore
 mkdir sandbox
 reject(){ if "$@"; then exit 1; fi; }
 app=sandbox/homebrew/PPSA99203
-log=sandbox/NASBridge-install-54.txt
+log=sandbox/NASBridge-install-rc1.txt
 ./verify
 grep -F 'Fresh install complete' "$log"
 diff -r dist/PPSA99203 "$app"
-test ! -e sandbox/NASBridge-backup-54
+test ! -e sandbox/NASBridge-backup-rc1
 reject ./verify
 reject ./restore
 diff -r dist/PPSA99203 "$app"
 mv sandbox fresh-test
-mkdir -p "$app/sce_sys" sandbox/PCSX2 sandbox/homebrew/PPSA99517 sandbox/NASBridge-backup-53
-echo preserved > sandbox/NASBridge-backup-53/check
+mkdir -p "$app/sce_sys" sandbox/PCSX2 sandbox/homebrew/PPSA99517 sandbox/NASBridge-backup-54
+echo preserved > sandbox/NASBridge-backup-54/check
 echo save > sandbox/PCSX2/test
 reject ./verify
 grep -F 'Existing app incomplete' "$log"
-echo 'Test 53' > "$app/.nb53"
+echo 'Previous build' > "$app/.nb54"
 echo old > "$app/eboot.bin"
 cp upstream/ps5/sce_sys/param.json "$app/sce_sys/"
 echo extra > "$app/extra"
 cp -a "$app" original
 reject(){ if "$@"; then exit 1; fi; }
 reject ./restore
-mkdir sandbox/NASBridge-backup-54
+mkdir sandbox/NASBridge-backup-rc1
 reject ./verify
 diff -r original "$app"
-rmdir sandbox/NASBridge-backup-54
+rmdir sandbox/NASBridge-backup-rc1
 ./verify
-diff -r original sandbox/NASBridge-backup-54
+diff -r original sandbox/NASBridge-backup-rc1
 diff -r dist/PPSA99203 "$app"
 test -x "$app/eboot.bin"
 test -x "$app/sce_module/libc.prx"
 reject ./verify
 ./restore
 diff -r original "$app"
-diff -r dist/PPSA99203 sandbox/NASBridge-retired-54
+diff -r dist/PPSA99203 sandbox/NASBridge-retired-rc1
 reject ./restore
 grep -Fx save sandbox/PCSX2/test
 test -d sandbox/homebrew/PPSA99517
-grep -Fx preserved sandbox/NASBridge-backup-53/check
+grep -Fx preserved sandbox/NASBridge-backup-54/check
 grep -F 'Upgrade complete' "$log"
 grep -F 'Previous app restored' "$log"
 mv sandbox upgrade-test
 mkdir -p sandbox/homebrew
-cp -a original sandbox/NASBridge-backup-54
+cp -a original sandbox/NASBridge-backup-rc1
 reject ./verify
 ./restore
 diff -r original "$app"
 cc="$PS5_PAYLOAD_SDK/bin/prospero-clang"
-"$cc" -I. pack/install.c assets.S -o dist/Install-NASBridge-54.elf
-"$cc" -DRESTORE pack/install.c -o dist/Restore-Previous-54.elf
+"$cc" -I. pack/install.c assets.S -o dist/PS5SX2-NASBridge.elf
+"$cc" -DRESTORE pack/install.c -o dist/Restore-Previous.elf
 cp upstream/COPYING.GPLv3 dist/
 cp upstream/ps5/README.md dist/UPSTREAM.md
-cp pack/INSTALL.md dist/
+cp pack/INSTALL.md README.md ps5sx2-smb.ini dist/
+test -s dist/PS5SX2-NASBridge.elf
+test -s dist/Restore-Previous.elf
+test "$(find dist -name '*.elf' | wc -l)" -eq 2
 cd dist
-sha256sum *.elf PPSA99203/.nb54 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
+sha256sum *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-rc1 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
 sha256sum -c SHA256SUMS

@@ -9,7 +9,7 @@ sys.mkdir(parents=True)
 (out/"sce_module").mkdir()
 cfg=json.loads((root/"sce_sys/param.json").read_text())
 assert cfg["titleId"]=="PPSA99203"
-(out/".nb54").write_text("Test 54\n")
+(out/".nb-rc1").write_text("NASBridge RC1\n")
 for item in cfg["localizedParameters"].values():
     if isinstance(item,dict): item["titleName"]="PS5SX2-NASBridge"
 (sys/"param.json").write_text(json.dumps(cfg,indent=2)+"\n")
