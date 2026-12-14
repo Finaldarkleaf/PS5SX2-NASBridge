@@ -4,9 +4,9 @@
 
 Play PS2 games on PS5 directly from an SMB share on your NAS. Browse local and network games together, resume a session from the shelf, and track RetroAchievements while you play.
 
-**v1.0.0-rc.1 · Release candidate · RetroAchievements Casual only**
+**v1.0.0 · RetroAchievements Casual only**
 
-[Download builds](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/smb-link.yml) · [Installation and rollback](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/pack/INSTALL.md) · [SMB configuration](#connect-your-nas) · [Controls](#controls)
+[Full ZIP](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge-v1.0.0.zip) · [Installer ELF](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge.elf) · [Release notes](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/tag/v1.0.0) · [Installation and rollback](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/pack/INSTALL.md) · [SMB configuration](#connect-your-nas) · [Controls](#controls)
 
 > **Already using PS5SX2?** NASBridge shares its application ID, `PPSA99203`. Installing the fork replaces the existing app. Leave it installed for an automatic backup during the upgrade.
 
@@ -14,7 +14,7 @@ Play PS2 games on PS5 directly from an SMB share on your NAS. Browse local and n
 
 You need a compatible PS5 homebrew setup with PS5SX2 helper support, the emulator resources in `/data/PCSX2`, your own PS2 BIOS and your game images. The download contains the app and installation tools. Supply the other components separately.
 
-1. Sign in to GitHub, open the [packaging workflow](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/workflows/smb-link.yml), and choose the latest successful RC1 run. Download **PS5SX2-NASBridge-v1.0.0-rc.1** under **Artifacts** and extract it.
+1. Download and extract [PS5SX2-NASBridge-v1.0.0.zip](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge-v1.0.0.zip). The standalone [PS5SX2-NASBridge.elf](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge.elf) also works if you only need the installer.
 2. Close PS5SX2. Keep a copy of `/data/PCSX2` and any existing `/data/homebrew/PPSA99203` folder.
 3. Run **`PS5SX2-NASBridge.elf`** once. Look for a new `install [0]` entry in `/data/NASBridge-install-rc1.txt`.
 4. Open the app from the dashboard. For NAS games, configure your share below and restart the app.
@@ -62,7 +62,7 @@ The [included guest example](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/b
 
 ## Compatibility and support
 
-Console checks included Tekken 5 and Soulcalibur II over SMB. Performance and compatibility vary by game and setup. The startup notification may still say PS5SX2 and the shelf shows the underlying emulator build identifier. The installer version is listed in the package and installation log.
+Console checks included Tekken 5 and Soulcalibur II over SMB. Performance and compatibility vary by game and setup. The startup notification may still say PS5SX2 and the shelf shows the underlying emulator build identifier. The v1.0.0 binaries are identical to RC1. Existing RC1 users can keep their installation. The installer retains the RC1 marker and backup paths for rollback compatibility.
 
 [Report an issue](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/issues) with the package version, game serial, image format, local or SMB source, and steps to reproduce. Remove private paths and credentials. Never attach `achievements-secrets.ini` or your live SMB configuration.
 
