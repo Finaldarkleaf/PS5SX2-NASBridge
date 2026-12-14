@@ -2,6 +2,10 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 44 — Gameplay tracker fix
+
+Test 43 showed the pin in the pause menu but missed gameplay frames. Test 44 prepares the text on R3 and draws it on the normal and generated gameplay paths, including when FPS is hidden. The panel is at the bottom opposite the configured FPS side. Press Circle to resume. R3 on the same row clears the pin. Console verification pending.
+
 ## Test 43 — Track a locked achievement
 
 Open L2 + Down → Achievements. Click L3 to cycle through default order, highest points first and A–Z. Square changes the filter. Recently unlocked keeps its chronological order. Left and Right still page through the list.

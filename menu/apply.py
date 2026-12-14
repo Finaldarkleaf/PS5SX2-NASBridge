@@ -73,6 +73,12 @@ g=g[:start]+'''const int corner=nb::corner.load();
 #endif
     const float y0=bottom?wh-40.0f-bh:40.0f,y1=y0+bh;
     '''+g[end:]
+# Gameplay (including generated frames and FPS-off) uses OrbisGLOSD.
+# PresentCurrentFrame below is the independent paused redraw path.
+anchor="OrbisDrawQrPanel();"
+assert g.count(anchor)==1 and g.count("OrbisDrawPanels();")==2
+g=g.replace(anchor,anchor+"\n\tDrawNasBridgeTracker();")
+assert "OrbisGLOSD();" in g and "OrbisGLOSD(true);" in g
 at=g.index("EndPresentFrame();",g.index("void GSRenderer::PresentCurrentFrame()"))
 gs.write_text(g[:at]+"DrawNasBridgeSettings();\n\t\t\t"+g[at:])
 

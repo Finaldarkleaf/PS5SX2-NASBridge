@@ -27,12 +27,15 @@ template<bool tracking> static void DrawNasBridgePanel()
     float x=std::floor((ww-W*scale)/2),y=std::floor((wh-H*scale)/2);
     if(tracking) {
         x=(nb::corner.load()&1)?ww-(W+32)*scale:32*scale;
-        y=34*scale;
+        y=wh-(H+34)*scale;
     }
     OrbisVkPresentBlend(tex,GSVector4(0,0,1,1),GSVector4(x,y,x+W*scale,y+H*scale));
 }
 
 static void DrawNasBridgeSettings() {
     if(nb::active) DrawNasBridgePanel<false>();
-    else if(nb::trackRevision.load()) DrawNasBridgePanel<true>();
+}
+
+static void DrawNasBridgeTracker() {
+    if(!nb::active && nb::trackRevision.load()) DrawNasBridgePanel<true>();
 }

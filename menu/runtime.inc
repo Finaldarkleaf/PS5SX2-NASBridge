@@ -82,6 +82,48 @@ static void NbClearPin() {
     nbPin=nbPinGame=0;nbLastLine.clear();
     nb::trackRevision=0;
 }
+template<class Entry> static void NbDrawPin(const Entry& a) {
+    std::string detail=a.measured.empty()?a.description:"Progress   "+a.measured;
+    if(detail.empty()) detail="Locked";
+    if(detail==nbLastLine) return;
+    constexpr int W=nb::trackW,H=nb::trackH;
+    auto out=std::make_shared<nb::Pixels>(W*H,0xe0201712u);
+    auto line=[&](std::string str,int y,int size,uint32_t color){
+        auto& font=NbFont();
+        while(!str.empty() && font.Measure(str.c_str(),size)>W-42) {
+            size_t n=str.size()-1;
+            while(n && (str[n]&0xc0)==0x80) --n;
+            str.resize(n);
+        }
+        if(str.empty()) return;
+        std::vector<uint8_t> mask;
+        int w=0,h=0,base=0;
+        font.Raster(str.c_str(),size,mask,w,h,base);
+        if(w<=0 || h<=0 || mask.size()<size_t(w)*h) return;
+        for(int j=0;j<h;++j) for(int i=0;i<w;++i) {
+            int yy=y+j-h/2;
+            if(unsigned(yy)>=H || i+20>=W) continue;
+            unsigned alpha=mask[j*w+i];
+            if(!alpha) continue;
+            auto& dst=(*out)[yy*W+i+20];
+            uint32_t c=0xff000000u;
+            for(int shift:{0,8,16}) c|=((((color>>shift)&255)*alpha+((dst>>shift)&255)*(255-alpha))/255)<<shift;
+            dst=c;
+        }
+    };
+    for(int y=10;y<H-10;++y) (*out)[y*W+5]=(*out)[y*W+6]=0xffffbca8u;
+    line(a.title,21,23,0xffffffff);
+    size_t cut=detail.size();
+    while(cut && NbFont().Measure(detail.substr(0,cut).c_str(),18)>W-42) {
+        auto split=detail.rfind(' ',cut-1);
+        if(split==std::string::npos || !split) break;
+        cut=split;
+    }
+    line(detail.substr(0,cut),cut<detail.size()?48:57,18,0xffffd7c9);
+    if(cut<detail.size()) line(detail.substr(cut+1),70,18,0xffffd7c9);
+    {std::lock_guard guard(nb::lock);nb::trackSurface=out;}
+    nbLastLine=detail;nb::trackRevision=++nbGeneration;
+}
 static void NbTrackTick() {
     if(!nbPin || nb::active || VMManager::GetState()!=VMState::Running) return;
     using Clock=std::chrono::steady_clock;
@@ -91,49 +133,11 @@ static void NbTrackTick() {
     next=now+std::chrono::seconds(1);
     if(Achievements::IsHardcoreModeActive()) {NbClearPin();return;}
     auto snapshot=Achievements::GetPS5GameAchievements();
+    if(snapshot.busy && !snapshot.game_id) return;
     if(snapshot.game_id!=nbPinGame) {NbClearPin();return;}
     for(const auto& a:snapshot.entries) if(a.id==nbPin) {
         if(a.unlocked) {NbClearPin();return;}
-        std::string detail=a.measured.empty()?a.description:"Progress   "+a.measured;
-        if(detail.empty()) detail="Locked";
-        if(detail==nbLastLine) return;
-        constexpr int W=nb::trackW,H=nb::trackH;
-        auto out=std::make_shared<nb::Pixels>(W*H,0xe0201712u);
-        auto line=[&](std::string str,int y,int size,uint32_t color){
-            auto& font=NbFont();
-            while(!str.empty() && font.Measure(str.c_str(),size)>W-42) {
-                size_t n=str.size()-1;
-                while(n && (str[n]&0xc0)==0x80) --n;
-                str.resize(n);
-            }
-            if(str.empty()) return;
-            std::vector<uint8_t> mask;
-            int w=0,h=0,base=0;
-            font.Raster(str.c_str(),size,mask,w,h,base);
-            if(w<=0 || h<=0 || mask.size()<size_t(w)*h) return;
-            for(int j=0;j<h;++j) for(int i=0;i<w;++i) {
-                int yy=y+j-h/2;
-                if(unsigned(yy)>=H || i+20>=W) continue;
-                unsigned alpha=mask[j*w+i];
-                if(!alpha) continue;
-                auto& dst=(*out)[yy*W+i+20];
-                uint32_t c=0xff000000u;
-                for(int shift:{0,8,16}) c|=((((color>>shift)&255)*alpha+((dst>>shift)&255)*(255-alpha))/255)<<shift;
-                dst=c;
-            }
-        };
-        for(int y=10;y<H-10;++y) (*out)[y*W+5]=(*out)[y*W+6]=0xffffbca8u;
-        line(a.title,21,23,0xffffffff);
-        size_t cut=detail.size();
-        while(cut && NbFont().Measure(detail.substr(0,cut).c_str(),18)>W-42) {
-            auto split=detail.rfind(' ',cut-1);
-            if(split==std::string::npos || !split) break;
-            cut=split;
-        }
-        line(detail.substr(0,cut),cut<detail.size()?48:57,18,0xffffd7c9);
-        if(cut<detail.size()) line(detail.substr(cut+1),70,18,0xffffd7c9);
-        {std::lock_guard guard(nb::lock);nb::trackSurface=out;}
-        nbLastLine=detail;nb::trackRevision=++nbGeneration;
+        NbDrawPin(a);
         return;
     }
     NbClearPin();
@@ -152,7 +156,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 43 timed save "+serial,true);
+                nbstate::report("Test 44 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -479,7 +483,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 43: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 44: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -538,7 +542,8 @@ static void NbLoop()
             else if(Achievements::IsHardcoreModeActive()) msg="Tracking is available in Casual only";
             else if(item.id && achievements.game_id) {
                 NbClearPin();nbPinGame=achievements.game_id;nbPin=item.id;
-                msg="Pinned for this session. Press R3 again to unpin.";
+                NbDrawPin(item);
+                msg=(nb::corner.load()&1)?"Pinned bottom right. Circle to resume. R3 to unpin.":"Pinned bottom left. Circle to resume. R3 to unpin.";
             }
         } else if(page==5 && k==0x8000) {
             filter=(filter+1)%4;
@@ -617,7 +622,7 @@ static void NbLoop()
             bool ok=false;
             if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
                 auto stats=OrbisNfs::GetStats();
-                int written=fprintf(out,"nasbridge-smb-43\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
+                int written=fprintf(out,"nasbridge-smb-44\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
                     unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
                     (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
                     nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));
