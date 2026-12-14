@@ -47,6 +47,7 @@ for path in memcards/card.ps2 savestates/game.p2s settings/game.ini bios/placeho
 done
 chmod 700 sandbox/PCSX2/memcards
 (cd sandbox/PCSX2 && find . -type f ! -path ./NASBridge/logs/install.txt -exec sha256sum {} +) > saved.sha
+rmdir sandbox/PCSX2/games
 echo conflict > sandbox/PCSX2/games
 reject ./verify
 grep -F 'Cannot prepare directory sandbox/PCSX2/games' "$log"
