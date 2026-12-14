@@ -4,22 +4,22 @@
 
 Play PS2 games on PS5 directly from an SMB share on your NAS. Browse local and network games together, resume a session from the shelf, and track RetroAchievements while you play.
 
-**v1.0.0 · RetroAchievements Casual only**
+**v1.0.1 · RetroAchievements Casual only**
 
-[Full ZIP](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge-v1.0.0.zip) · [Installer ELF](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge.elf) · [Release notes](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/tag/v1.0.0) · [Installation and rollback](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/v1.0.0/pack/INSTALL.md) · [SMB configuration](#connect-your-nas) · [Controls](#controls)
+[Latest published release](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/latest) · [What's new in v1.0.1](RELEASE.md) · [Installation and rollback](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/pack/INSTALL.md) · [SMB configuration](#connect-your-nas) · [Controls](#controls)
 
 > **Already using PS5SX2?** NASBridge shares its application ID, `PPSA99203`. Installing the fork replaces the existing app. Leave it installed for an automatic backup during the upgrade.
 
 ## Quick start
 
-You need a compatible PS5 homebrew setup with PS5SX2 helper support, the emulator resources in `/data/PCSX2`, your own PS2 BIOS and your game images. The download contains the app and installation tools. Supply the other components separately.
+You need a compatible PS5 homebrew setup with PS5SX2 helper support, your own PS2 BIOS and game images. The v1.0.1 installer supplies missing shaders, the game database and default configuration. Check the release version before downloading.
 
-1. Download and extract [PS5SX2-NASBridge-v1.0.0.zip](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge-v1.0.0.zip). The standalone [PS5SX2-NASBridge.elf](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/download/v1.0.0/PS5SX2-NASBridge.elf) also works if you only need the installer.
+1. Choose the full ZIP for the installer and restore tool, or download the standalone **PS5SX2-NASBridge.elf**.
 2. Close PS5SX2. Keep a copy of `/data/PCSX2` and any existing `/data/homebrew/PPSA99203` folder.
-3. Run **`PS5SX2-NASBridge.elf`** once. Look for a new `install [0]` entry in `/data/NASBridge-install-rc1.txt`.
-4. Open the app from the dashboard. For NAS games, configure your share below and restart the app.
+3. Run **`PS5SX2-NASBridge.elf`** once. Look for a new `install [0]` entry in `/data/PCSX2/NASBridge/logs/install.txt`.
+4. Place your BIOS in `/data/PCSX2/bios/` and local images in `/data/PCSX2/games/`. Open the app from the dashboard. For NAS games, configure your share below and restart the app.
 
-The archive also contains a manual installation folder. Use one installation method. See the [installation guide](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/v1.0.0/pack/INSTALL.md) for manual setup or restoring a previous installation with `Restore-Previous.elf`.
+The archive also contains a manual installation folder. Use one installation method. See the [installation guide](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/pack/INSTALL.md) for manual setup or restoring a previous installation with `Restore-Previous.elf`.
 
 ## Connect your NAS
 
@@ -62,7 +62,7 @@ The [included guest example](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/b
 
 ## Compatibility and support
 
-Console checks included Tekken 5 and Soulcalibur II over SMB. Performance and compatibility vary by game and setup. The startup notification may still say PS5SX2 and the shelf shows the underlying emulator build identifier. The v1.0.0 binaries are identical to RC1. Existing RC1 users can keep their installation. The installer retains the RC1 marker and backup paths for rollback compatibility.
+Console checks included Tekken 5 and Soulcalibur II over SMB. Performance and compatibility vary by game and setup. Check the version on the shelf or in Quick Settings. The installer sets the data folders it prepares to `0777`. Other users with filesystem access can remove or replace entries, including credential files. Use a trusted console and keep independent backups.
 
 [Report an issue](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/issues) with the package version, game serial, image format, local or SMB source, and steps to reproduce. Remove private paths and credentials. Never attach `achievements-secrets.ini` or your live SMB configuration.
 
@@ -70,4 +70,4 @@ Console checks included Tekken 5 and Soulcalibur II over SMB. Performance and co
 
 PS5SX2-NASBridge is an independent fork of [Swordpdf’s PS5SX2](https://github.com/Swordpdf/PS5SX2), based on [PCSX2](https://github.com/PCSX2/pcsx2). Thanks to the upstream developers, [Mihawk-99](https://github.com/mihawk-99/PS5_Vulkan) for PS5 Vulkan, BlackBearReloaded and Mihawk-99 for the runtime, and the [RetroAchievements](https://retroachievements.org/) community.
 
-[GPL-3.0-or-later and upstream credits](https://github.com/Swordpdf/PS5SX2/blob/fbc5c7ab35fff570484fb0fa3ae3b2610742da27/ps5/README.md#licence-and-credits) · [Emulator build sources](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/tree/772cfdb9695ae108954fb6cfdc773b899339edfb) · [Runtime source](https://github.com/mihawk-99/PS5_Vulkan/tree/3f3ee69) · [Packaging workflow](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/.github/workflows/smb-link.yml)
+[GPL-3.0-or-later and upstream credits](https://github.com/Swordpdf/PS5SX2/blob/fbc5c7ab35fff570484fb0fa3ae3b2610742da27/ps5/README.md#licence-and-credits) · [Emulator build sources](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/tree/main) · [Runtime source](https://github.com/mihawk-99/PS5_Vulkan/tree/3f3ee69) · [Packaging workflow](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/.github/workflows/smb-link.yml)

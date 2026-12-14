@@ -1,21 +1,19 @@
-## PS5SX2-NASBridge v1.0.0
+# PS5SX2-NASBridge v1.0.1
 
-Stream PS2 games from a read-only SMB share on your NAS. Browse local and network games together, resume from the shelf and check network activity from Quick Settings.
+## Changes since v1.0.0
 
-- Track up to three RetroAchievements goals per game with persistent pins and a customizable overlay. **Casual mode only.**
-- Manage cheats, save states and display settings without leaving the game.
-- Use the NASBridge dashboard icon, 4K background and launch screen.
+- The installer adds missing shaders, GameIndex.yaml, gs.ini and live.ini while keeping existing files.
+- Fresh installs and upgrades set the PCSX2 data directories the installer prepares to `0777`. This lets the app save settings, create memory cards and write save states when the installer runs under another user.
+- Installation and restore notifications report results. Check `/data/PCSX2/NASBridge/logs/install.txt` for details.
+- Each upgrade keeps one previous app in `/data/PCSX2/NASBridge/backup`. Older backup folders outside this location are left alone.
+- The shelf and Quick Settings show the installed version.
 
-### Installation
+## Installation and limitations
 
-**This replaces PS5SX2 under the same title ID, `PPSA99203`.** Close the app and back up your existing app folder and `/data/PCSX2`. Leave the previous app in place for automatic backup during upgrade.
+Close the app and back up `/data/PCSX2` and `/data/homebrew/PPSA99203`. Run **PS5SX2-NASBridge.elf** once. The shared app ID replaces PS5SX2. The full ZIP includes **Restore-Previous.elf** for rolling back the app after an upgrade. Keep separate backups of saves and settings.
 
-Run **PS5SX2-NASBridge.elf** once. Choose **PS5SX2-NASBridge-v1.0.0.zip** for the full kit, including the installer, restore tool, manual installation folder, sample SMB settings, documentation and licences. The automatically generated source archives are for developers.
+Use a trusted console. Directory write access allows other local users to remove or replace files even when file permissions restrict reading. The installer leaves existing file permissions unchanged.
 
-Requires a compatible PS5 homebrew setup with PS5SX2 helper support, emulator resources, your own BIOS and game images. These are not bundled. Fresh installs have no previous app to restore.
+Bring your own BIOS, games and compatible helper. RetroAchievements supports Casual mode only.
 
-**Already on RC1?** No reinstall is needed. The binaries are identical and retain their existing backup and log names.
-
-[Setup and controls](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/tree/v1.0.0#quick-start) · [Installation and rollback](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/v1.0.0/pack/INSTALL.md) · [Emulator build sources](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/tree/772cfdb9695ae108954fb6cfdc773b899339edfb)
-
-Based on Swordpdf’s PS5SX2 and PCSX2. Thanks to Mihawk-99, BlackBearReloaded and the RetroAchievements community. Distributed under GPL-3.0-or-later with upstream credits in the full kit.
+[Setup and controls](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/README.md) · [Installation and rollback](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/pack/INSTALL.md)

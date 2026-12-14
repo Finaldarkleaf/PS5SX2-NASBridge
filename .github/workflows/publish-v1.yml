@@ -1,54 +1,57 @@
-name: Publish PS5SX2-NASBridge v1.0.0
+name: Publish PS5SX2-NASBridge v1.0.1
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/publish-v1.yml']
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Tested package run ID
+        required: true
+        type: string
 permissions:
   actions: read
   contents: write
 concurrency: publish-nasbridge-v1
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Require a successful package from this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '.head_sha == env.GITHUB_SHA and .conclusion == "success" and .path == ".github/workflows/smb-link.yml" and .head_branch == "main"'
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 49238335116
-          name: PS5SX2-NASBridge-v1.0.0-rc.1
+          run-id: ${{ inputs.run_id }}
+          name: PS5SX2-NASBridge-v1.0.1
           path: kit
       - name: Verify console build and package documentation
         run: |
           set -euo pipefail
-          cd kit
-          echo '1cb4919e06973f5f9b20eb1dfe3a4f148d08ba2e53d4b6aae6451689ae2dd047  SHA256SUMS' | sha256sum -c -
+          cp kit/{PS5SX2-NASBridge.elf,PS5SX2-NASBridge-v1.0.1.zip,SHA256SUMS} .
           sha256sum -c SHA256SUMS
-          test "$(find . -type f | wc -l)" -eq 15
-          cp ../README.md ../pack/INSTALL.md ../RELEASE.md .
-          chmod 755 PPSA99203/eboot.bin PPSA99203/sce_module/libc.prx
-          sha256sum *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-rc1 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
-          zip -qr ../PS5SX2-NASBridge-v1.0.0.zip .
-          cd ..
-          cp kit/PS5SX2-NASBridge.elf .
-          unzip -q PS5SX2-NASBridge-v1.0.0.zip -d unpacked
+          unzip -q PS5SX2-NASBridge-v1.0.1.zip -d unpacked
           (cd unpacked && sha256sum -c SHA256SUMS)
+          cmp RELEASE.md unpacked/RELEASE.md
           cmp PS5SX2-NASBridge.elf unpacked/PS5SX2-NASBridge.elf
-          sha256sum PS5SX2-NASBridge.elf PS5SX2-NASBridge-v1.0.0.zip > SHA256SUMS
       - name: Publish verified assets only if the version is unused
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.0.0" --jq '[.[]|select(.ref=="refs/tags/v1.0.0")]|length')" = 0
-          if gh release view v1.0.0 >/dev/null 2>&1; then exit 1; fi
-          gh release create v1.0.0 --draft --target "$GITHUB_SHA" --title "PS5SX2-NASBridge v1.0.0" --notes-file RELEASE.md PS5SX2-NASBridge.elf PS5SX2-NASBridge-v1.0.0.zip SHA256SUMS
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.0.1" --jq '[.[]|select(.ref=="refs/tags/v1.0.1")]|length')" = 0
+          if gh release view v1.0.1 >/dev/null 2>&1; then exit 1; fi
+          gh release create v1.0.1 --draft --target "$GITHUB_SHA" --title "PS5SX2-NASBridge v1.0.1" --notes-file RELEASE.md PS5SX2-NASBridge.elf PS5SX2-NASBridge-v1.0.1.zip SHA256SUMS
           mkdir downloaded
-          gh release download v1.0.0 --dir downloaded
+          gh release download v1.0.1 --dir downloaded
           cmp SHA256SUMS downloaded/SHA256SUMS
           (cd downloaded && sha256sum -c SHA256SUMS)
-          gh release edit v1.0.0 --draft=false --latest
-          gh release view v1.0.0 --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
+          gh release edit v1.0.1 --draft=false --latest
+          gh release view v1.0.1 --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
