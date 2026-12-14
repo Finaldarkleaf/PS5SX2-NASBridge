@@ -492,7 +492,7 @@ static void NbLoop()
     auto draw=[&]{
         nb::Frame f;
         auto& p=pages[page];
-        f.title=page==0?"Quick Settings  v1.0.1 RC2":page==1?"Save states":p.name;
+        f.title=page==0?"Quick Settings  v1.0.1 RC3":page==1?"Save states":p.name;
         f.prev=pages[nb::wrap(page-1,int(pages.size()))].name;
         f.next=pages[nb::wrap(page+1,int(pages.size()))].name;
         f.states=page==1; f.confirm=confirm!=0;
@@ -821,7 +821,7 @@ static void NbLoop()
             bool ok=false;
             if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
                 auto stats=OrbisNfs::GetStats();
-                int written=fprintf(out,"PS5SX2-NASBridge v1.0.1 RC2\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
+                int written=fprintf(out,"PS5SX2-NASBridge v1.0.1 RC3\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
                     unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
                     (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
                     nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));

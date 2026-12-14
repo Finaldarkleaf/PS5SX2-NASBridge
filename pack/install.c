@@ -13,7 +13,7 @@
 #endif
 #define ROOT DATA "/homebrew"
 #define APP ROOT "/PPSA99203"
-#define STAGE ROOT "/.nb-101rc2-stage"
+#define STAGE ROOT "/.nb-101rc3-stage"
 #ifndef RESTORE
 struct Asset { const char *path; const unsigned char *start, *end; };
 #include "manifest.h"
@@ -45,8 +45,9 @@ static int place(const struct Asset *asset) {
     return chmod(asset->path, (strstr(asset->path,"/eboot.bin") || strstr(asset->path,"/libc.prx")) ? 0755 : 0644);
 }
 #endif
-#define BACK DATA "/NASBridge-backup-101rc2"
-#define HOLD DATA "/NASBridge-retired-101rc2"
+#define BASE DATA "/PCSX2/NASBridge"
+#define BACK BASE "/backup"
+#define HOLD BASE "/.swap"
 static int isdir(const char *path) {
     struct stat st;
     return !lstat(path,&st) && S_ISDIR(st.st_mode);
@@ -56,7 +57,7 @@ static int regular(const char *path) {
     return !lstat(path,&st) && S_ISREG(st.st_mode) && st.st_size>0;
 }
 #define VALID(dir) (isdir(dir) && regular(dir "/eboot.bin") && isdir(dir "/sce_sys") && regular(dir "/sce_sys/param.json"))
-#define LOG DATA "/NASBridge-install-101rc2.txt"
+#define LOG BASE "/logs/install.txt"
 static int result(int code,const char *msg) {
 #ifdef RESTORE
     const char *op="restore";
@@ -64,8 +65,9 @@ static int result(int code,const char *msg) {
     const char *op="install";
 #endif
     char line[320];
-    int n=snprintf(line,sizeof line,"NASBridge 1.0.1 RC2 %s [%d] %s\n",op,code,msg);
+    int n=snprintf(line,sizeof line,"NASBridge 1.0.1 RC3 %s [%d] %s\n",op,code,msg);
     fputs(line,stdout);
+    if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!isdir(BASE "/logs"))return code;
     int fd=open(LOG,O_WRONLY|O_APPEND|O_CREAT|O_NOFOLLOW|O_NONBLOCK,0600);
     if(fd>=0){
         struct stat st;
@@ -80,7 +82,7 @@ static int result(int code,const char *msg) {
 // Parent directories precede children. Never follow symlinks or modify existing modes.
 static int prepare_data(void) {
     static const char *const dirs[] = {
-        EMUDATA, EMUDATA "/bios", EMUDATA "/cheats", EMUDATA "/flags",
+        EMUDATA, BASE, BASE "/logs", EMUDATA "/bios", EMUDATA "/cheats", EMUDATA "/flags",
         EMUDATA "/games", EMUDATA "/patches", EMUDATA "/settings",
         EMUDATA "/memcards", EMUDATA "/savestates", EMUDATA "/covers",
         EMUDATA "/logs", EMUDATA "/textures", EMUDATA "/overlays",
@@ -99,6 +101,47 @@ static int prepare_data(void) {
     return 0;
 }
 #endif
+#ifndef RESTORE
+#include <dirent.h>
+static const char *const entries[]={
+    "/eboot.bin","/sce_sys/param.json","/sce_sys/icon0.png","/sce_sys/pic0.dds",
+    "/sce_sys/pic1.png","/sce_module/libc.prx","/.nb-rc1","/.nb-101rc1","/.nb-101rc2","/.nb-101rc3",NULL
+};
+// Refuse to discard foreign files, links, or unrecognized installations.
+static int known(const char *dir,const char *prefix) {
+    DIR *d=opendir(dir);
+    if(!d)return 0;
+    int ok=1;
+    for(;;){
+        errno=0;
+        struct dirent *e=readdir(d);
+        if(!e){if(errno)ok=0;break;}
+        if(!strcmp(e->d_name,".")||!strcmp(e->d_name,".."))continue;
+        if(!*prefix && (!strcmp(e->d_name,"sce_sys")||!strcmp(e->d_name,"sce_module")))continue;
+        char path[512],rel[320];
+        if((size_t)snprintf(rel,sizeof rel,"%s/%s",prefix,e->d_name)>=sizeof rel ||
+           (size_t)snprintf(path,sizeof path,"%s/%s",dir,e->d_name)>=sizeof path){ok=0;break;}
+        int i=0;
+        while(entries[i] && strcmp(entries[i],rel))i++;
+        if(!entries[i]||!regular(path)){ok=0;break;}
+    }
+    return !closedir(d) && ok;
+}
+static int disposable(void){
+    return VALID(HOLD) && isdir(HOLD "/sce_module") &&
+        (regular(HOLD "/.nb-rc1")||regular(HOLD "/.nb-101rc1")||regular(HOLD "/.nb-101rc2")||regular(HOLD "/.nb-101rc3")) &&
+        known(HOLD,"") && known(HOLD "/sce_sys","/sce_sys") && known(HOLD "/sce_module","/sce_module");
+}
+static int discard(void){
+    if(!disposable())return -1;
+    for(int i=0;entries[i];i++){
+        char path[256];
+        snprintf(path,sizeof path,"%s%s",HOLD,entries[i]);
+        if(unlink(path)&&errno!=ENOENT)return -1;
+    }
+    return rmdir(HOLD "/sce_module")||rmdir(HOLD "/sce_sys")||rmdir(HOLD);
+}
+#endif
 int main(void) {
 #ifndef RESTORE
     if(absent(ROOT) && mkdir(ROOT,0755))return result(1,"Cannot create homebrew directory");
@@ -106,20 +149,22 @@ int main(void) {
     if(!isdir(ROOT)) return result(1,"Homebrew directory unavailable");
     int active=!absent(APP);
 #ifdef RESTORE
-    if(!VALID(BACK))return result(2,"No valid NASBridge 1.0.1 RC2 upgrade backup. Fresh installs have none");
+    if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!VALID(BACK))return result(2,"No valid NASBridge 1.0.1 RC3 upgrade backup. Fresh installs have none");
     if(!absent(HOLD))return result(3,"Retired folder occupied. Nothing changed");
-    if(active && (!VALID(APP)||!regular(APP "/.nb-101rc2")))return result(4,"Active app is not NASBridge 1.0.1 RC2");
-    if(active && rename(APP,HOLD))return result(5,"Cannot move NASBridge 1.0.1 RC2 aside");
+    if(active && (!VALID(APP)||!regular(APP "/.nb-101rc3")))return result(4,"Active app is not NASBridge 1.0.1 RC3");
+    if(active && rename(APP,HOLD))return result(5,"Cannot move NASBridge 1.0.1 RC3 aside");
     if(!absent(APP)||rename(BACK,APP)){
-        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. NASBridge 1.0.1 RC2 reinstated");
-        return result(7,"Restore failed. Previous app retained in NASBridge-backup-101rc2");
+        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. NASBridge 1.0.1 RC3 reinstated");
+        return result(7,"Restore failed. Previous app retained in PCSX2/NASBridge/backup");
     }
+    if(active && rename(HOLD,BACK))return result(7,"Previous app restored. Preserve .swap for recovery");
     return result(0,"Previous app restored");
 #else
-    if(!absent(BACK)||!absent(HOLD))return result(2,"NASBridge 1.0.1 RC2 backup or retired folder occupied. Nothing changed");
     if(active && !VALID(APP))return result(3,"Existing app incomplete or inaccessible. Nothing changed");
-    if(active && !absent(APP "/.nb-101rc2"))return result(4,"NASBridge 1.0.1 RC2 already present");
+    if(active && !absent(APP "/.nb-101rc3"))return result(4,"NASBridge 1.0.1 RC3 already present");
     if(prepare_data())return 9;
+    int rotate=!absent(BACK);
+    if(!absent(HOLD)||(rotate&&(!active||!VALID(BACK))))return result(2,"Check backup or .swap before retrying");
     if(mkdir(STAGE,0755))return result(5,"Staging directory occupied or unavailable");
     const char *why="Cannot create staging subdirectories";
     if(mkdir(STAGE "/sce_sys",0755)||mkdir(STAGE "/sce_module",0755))goto fail;
@@ -127,13 +172,21 @@ int main(void) {
         if(place(files+i)){why=files[i].path;goto fail;}
     }
     why="Cannot back up previous app";
-    if(active && (!absent(BACK)||rename(APP,BACK)))goto fail;
+    if(rotate && rename(BACK,HOLD))goto fail;
+    if(rotate && !disposable()){
+        why="Unknown backup contents. Preserve and move backup before retrying";
+        goto undo;
+    }
+    if(active && (!absent(BACK)||rename(APP,BACK)))goto undo;
     if(!absent(APP)||rename(STAGE,APP)){
         why="Cannot activate fresh install. Check target directory";
-        if(active)why=absent(APP)&&!rename(BACK,APP)?"Activation failed. Previous app reinstated":"Activation failed. Previous app retained in NASBridge-backup-101rc2";
-        goto fail;
+        if(active)why=absent(APP)&&!rename(BACK,APP)?"Activation failed. Previous app reinstated":"Activation failed. Previous app retained in PCSX2/NASBridge/backup";
+        goto undo;
     }
-    return result(0,active?"Upgrade complete. Previous app in NASBridge-backup-101rc2":"Fresh install complete. No previous app");
+    if(rotate && discard())return result(10,"Installed. Old backup cleanup incomplete. Check .swap");
+    return result(0,active?"Upgrade complete. Previous app in PCSX2/NASBridge/backup":"Fresh install complete. No previous app");
+undo:
+    if(rotate && (!absent(BACK)||rename(HOLD,BACK)))why="Recovery required. Preserve backup and .swap";
 fail:
     for(size_t i=0;i<sizeof files/sizeof files[0];i++)unlink(files[i].path);
     rmdir(STAGE "/sce_module");rmdir(STAGE "/sce_sys");rmdir(STAGE);

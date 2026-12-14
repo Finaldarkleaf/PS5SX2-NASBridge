@@ -11,15 +11,15 @@ clang-18 -DRESTORE -DDATA='"sandbox"' pack/install.c -o restore
 mkdir sandbox
 reject(){ if "$@"; then exit 1; fi; }
 app=sandbox/homebrew/PPSA99203
-log=sandbox/NASBridge-install-101rc2.txt
+log=sandbox/PCSX2/NASBridge/logs/install.txt
 ./verify
 for d in bios cheats flags games patches settings memcards savestates covers logs textures overlays resources/shaders/{common,vulkan}; do
   test -d "sandbox/PCSX2/$d"
 done
-test -z "$(find sandbox/PCSX2 -type f -print -quit)"
+test -z "$(find sandbox/PCSX2 -type f ! -name install.txt -print -quit)"
 grep -F 'Fresh install complete' "$log"
 diff -r dist/PPSA99203 "$app"
-test ! -e sandbox/NASBridge-backup-101rc2
+test ! -e sandbox/PCSX2/NASBridge/backup
 reject ./verify
 reject ./restore
 diff -r dist/PPSA99203 "$app"
@@ -55,19 +55,19 @@ diff -r original "$app"
 mv sandbox/PCSX2/games blocked-file
 reject(){ if "$@"; then exit 1; fi; }
 reject ./restore
-mkdir sandbox/NASBridge-backup-101rc2
+mkdir sandbox/PCSX2/NASBridge/backup
 reject ./verify
 diff -r original "$app"
-rmdir sandbox/NASBridge-backup-101rc2
+rmdir sandbox/PCSX2/NASBridge/backup
 ./verify
-diff -r original sandbox/NASBridge-backup-101rc2
+diff -r original sandbox/PCSX2/NASBridge/backup
 diff -r dist/PPSA99203 "$app"
 test -x "$app/eboot.bin"
 test -x "$app/sce_module/libc.prx"
 reject ./verify
 ./restore
 diff -r original "$app"
-diff -r dist/PPSA99203 sandbox/NASBridge-retired-101rc2
+diff -r dist/PPSA99203 sandbox/PCSX2/NASBridge/backup
 reject ./restore
 grep -Fx save sandbox/PCSX2/test
 (cd sandbox/PCSX2 && sha256sum -c ../../saved.sha)
@@ -77,9 +77,25 @@ test -d sandbox/homebrew/PPSA99517
 grep -Fx preserved sandbox/NASBridge-backup-rc1/check
 grep -F 'Upgrade complete' "$log"
 grep -F 'Previous app restored' "$log"
+base=sandbox/PCSX2/NASBridge
+echo preserve > "$base/backup/extra"
+reject ./verify
+grep -Fx preserve "$base/backup/extra"
+diff -r original "$app"
+mv "$base/backup/extra" extra-test
+sed 's/rename(STAGE,APP)/-1/' pack/install.c > failed.c
+clang-18 -I. -DDATA='"sandbox"' failed.c assets.S -o failed
+reject ./failed
+diff -r original "$app"
+diff -r dist/PPSA99203 "$base/backup"
+./verify
+diff -r original "$base/backup"
+diff -r dist/PPSA99203 "$app"
+test ! -e "$base/.swap"
+echo "Rotation and activation recovery passed"
 mv sandbox upgrade-test
-mkdir -p sandbox/homebrew
-cp -a original sandbox/NASBridge-backup-101rc2
+mkdir -p sandbox/homebrew sandbox/PCSX2/NASBridge/logs
+cp -a original sandbox/PCSX2/NASBridge/backup
 reject ./verify
 ./restore
 diff -r original "$app"
@@ -89,10 +105,10 @@ cc="$PS5_PAYLOAD_SDK/bin/prospero-clang"
 cp upstream/COPYING.GPLv3 dist/
 cp upstream/ps5/README.md dist/UPSTREAM.md
 cp pack/INSTALL.md README.md ps5sx2-smb.ini dist/
-sed -i 's@NASBridge-install-rc1.txt@NASBridge-install-101rc2.txt@g; s@/blob/v1.0.0/pack/INSTALL.md@/blob/main/pack/INSTALL.md@g; s@^\*\*v1.0.0 ·@**v1.0.1 RC2 ·@; s@^1. Download and extract .*@1. Extract the candidate archive and follow INSTALL.md. The download links above point to the stable release.@; s@The v1.0.0 binaries.*@This installer creates missing data directories. See INSTALL.md for prerequisites.@' dist/README.md
+sed -i 's@NASBridge-install-rc1.txt@PCSX2/NASBridge/logs/install.txt@g; s@/blob/v1.0.0/pack/INSTALL.md@/blob/main/pack/INSTALL.md@g; s@^\*\*v1.0.0 ·@**v1.0.1 RC3 ·@; s@^1. Download and extract .*@1. Extract the candidate archive and follow INSTALL.md. The download links above point to the stable release.@; s@The v1.0.0 binaries.*@This installer creates missing data directories. See INSTALL.md for prerequisites.@' dist/README.md
 test -s dist/PS5SX2-NASBridge.elf
 test -s dist/Restore-Previous.elf
 test "$(find dist -name '*.elf' | wc -l)" -eq 2
 cd dist
-sha256sum *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-101rc2 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
+sha256sum *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-101rc3 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
 sha256sum -c SHA256SUMS
