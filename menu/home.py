@@ -20,7 +20,7 @@ edit('static long long SettingsLogLocalTime(long long utc)', '''extern "C" bool 
 static long long SettingsLogLocalTime(long long utc)''')
 platform.write_text(s)
 app=fe/"fe_app.cpp"
-s='#include <algorithm>\n#include "../coreorbis/include-orbis/NBMenu.h"\n#include "../coreorbis/include-orbis/NBPreview.h"\n#include "nb_state.h"\n#include "hub.h"\n'+app.read_text()
+s='#include "../coreorbis/include-orbis/NBRecord.h"\n#include <algorithm>\n#include "../coreorbis/include-orbis/NBMenu.h"\n#include "../coreorbis/include-orbis/NBPreview.h"\n#include "nb_state.h"\n#include "hub.h"\n'+app.read_text()
 a=s.index("std::vector<nblib::Stat> stats(all.size());")
 b=s.index("const std::vector<int> was",a)
 s=s[:a]+'''auto show=hub::home().prepare(all,library,keep,m_show_hidden);
@@ -72,9 +72,13 @@ edit('line(1180,34,"CUSTOM ARTWORK",accent);','''auto& browser=hub::home();
         if(!meta.publisher.empty()) credits+="Pub   "+meta.publisher;
         line(1170,34,credits,dim);
         line(1230,34,meta.genre+"    "+meta.year,dim);
-        line(1310,32,"CUSTOM ARTWORK",accent);''')
-edit('line(1260,36,','line(1370,34,')
-edit('line(1390,38,','line(1450,36,')
+        auto rec=m_account.account.saved?nbra::lookup(m_account.account.username,item.serial):nbra::Record{};
+        if(rec.total) {
+            line(1295,34,"RA Casual    "+std::to_string(rec.earned)+" / "+std::to_string(rec.total)+"    "+rec.percent()+"    "+std::to_string(rec.score)+" / "+std::to_string(rec.points)+" pts",accent);
+            if(!rec.recent.empty()) line(1350,32,"Latest    "+rec.recent,white);
+        } else line(1310,32,"CUSTOM ARTWORK",accent);''')
+edit('line(1260,36,','line(1410,32,')
+edit('line(1390,38,','line(1470,32,')
 edit('if (e.index == keep)','if (e.index == keep || e.index==libraryPreferred)')
 edit('auto show=hub::home().prepare(all,library,keep,m_show_hidden);','''auto& browser=hub::home();
     auto show=browser.prepare(all,library,keep,m_show_hidden);
@@ -107,6 +111,14 @@ edit('if(!waitingSet && !m_slots.empty())','''if(resumeDirty) {
     if(!waitingSet && !m_slots.empty())''')
 edit('auto set=m_slots[index].set?', 'auto set=index<0?resumeSet:m_slots[index].set?')
 edit('auto sprite=[&](int index,','''auto badge=[&](int id,float x,float y,float size) {
+        if(m_account.account.saved) {
+            auto rec=nbra::lookup(m_account.account.username,m_games[id].serial);
+            if(rec.total) {
+                float ty=nblib::library().grid?y-size*9.f:y-size*2.1f;
+                Fonts::AddRoundedRect(ui,x-size*2.35f,ty-size,size*4.7f,size*1.55f,size*.55f,Rgba(.05f,.08f,.16f,.94f));
+                m_fonts->AddText(ui,rec.percent().c_str(),x,ty,size*.88f,white,.35f,Fonts::Center);
+            }
+        }
         if(!nbstate::resumable(m_games[id].serial)) return;
         Fonts::AddRoundedRect(ui,x-size*3,y-size,size*6,size*1.7f,size*.65f,Rgba(.11f,.09f,.25f,.96f));
         const char* label=nbstate::saves.count(m_games[id].serial)?"Resume":"Backup";

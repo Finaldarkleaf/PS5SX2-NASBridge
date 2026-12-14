@@ -2,6 +2,12 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 47 — Casual achievement summaries
+
+RetroAchievements runs in **Casual mode only**. Hardcore is disabled. The shelf shows the last known percentage on covers after playing signed in. R3 Game Information shows counts, points and the most recent dated unlock. These are local snapshots grouped by account and disc serial, so progress earned elsewhere may be stale until you play again. Local nb-ra-*.txt files contain totals and the latest title. They do not store credentials.
+
+In Gameplay, choose Full, Compact or Off for the native RA unlock pop-up. The main notification setting still applies. Sound and pinned highlights are separate. Optional auto-hide hides pins after 30, 60 or 120 seconds without progress. Progress changes and resuming from Quick Settings show them again. Defaults preserve Test 46 behavior.
+
 ## Test 46 — Tracker controls
 
 In Achievements, cycle Square to Pinned. R3 removes one goal. Press Cross twice to clear this game's pins. Other filters retain Cross to refresh. Gameplay adds Show tracker, Compact tracker (badges and titles), and optional auto-dimming to half opacity after a minute of unchanged progress. Resume or a progress update restores brightness. A completed pin briefly highlights in green and slides before leaving the tracker. Existing pins and layout preferences carry over.

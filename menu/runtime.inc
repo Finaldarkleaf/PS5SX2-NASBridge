@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../frontend/fe_options.h"
 #include "Achievements.h"
+#include "NBRecord.h"
 #include "MTGS.h"
 #include "SPU2/spu2.h"
 #include <ctime>
@@ -85,6 +86,7 @@ static bool NbFontReady() {
 static nb::Pins nbPins;
 static unsigned nbPinGame=0,nbGeneration=0;
 static int nbOpacity=2,nbBars=1;
+static int nbHide=0;
 static bool nbShow=true,nbCompact=false,nbFade=false,nbFlash=false;
 static std::chrono::steady_clock::time_point nbWake;
 static std::string nbLastLine,nbGoalKey;
@@ -98,7 +100,7 @@ static bool NbWritePins(unsigned game) {
     FILE* f=std::fopen(tmp.c_str(),"wb");
     if(!f) return false;
     bool ok=true;
-    if(!game) ok=std::fprintf(f,"%d %d %d %d %d %d %d\n",nb::pinCorner.load(),nb::pinScale.load(),nbOpacity,nbBars,nbShow,nbCompact,nbFade)>0;
+    if(!game) ok=std::fprintf(f,"%d %d %d %d %d %d %d %d %d\n",nb::pinCorner.load(),nb::pinScale.load(),nbOpacity,nbBars,nbShow,nbCompact,nbFade,nbHide,nbra::toast.load())>0;
     else for(auto id:nbPins.ids) ok&=std::fprintf(f,"%u\n",id)>0;
     if(std::fclose(f)!=0 || !ok) return false;
     if(std::rename(tmp.c_str(),name.c_str())==0) return true;
@@ -129,6 +131,9 @@ static void NbPrefs() {
             if(std::strlen(buf)>=13 && buf[8]>='0' && buf[8]<='1' &&
                buf[10]>='0' && buf[10]<='1' && buf[12]>='0' && buf[12]<='1') {
                 nbShow=buf[8]=='1';nbCompact=buf[10]=='1';nbFade=buf[12]=='1';
+                if(std::strlen(buf)>=17 && buf[14]>='0' && buf[14]<='3' && buf[16]>='0' && buf[16]<='2') {
+                    nbHide=buf[14]-'0';nbra::toast=buf[16]-'0';
+                }
             }
         }
         std::fclose(f);
@@ -179,6 +184,10 @@ static void NbRenderPins(const fe::GameAchievementsState& snapshot) {
     auto now=std::chrono::steady_clock::now();
     if(key!=nbGoalKey || nbFlash) {nbGoalKey=key;nbWake=now;}
     int age=int(std::chrono::duration_cast<std::chrono::seconds>(now-nbWake).count());
+    constexpr int timeout[]={0,30,60,120};
+    if(nbHide && age>=timeout[nbHide]) {
+        nb::trackRevision=0;nbLastLine.clear();return;
+    }
     int dim=nbFade?std::clamp(age-59,0,5):0;
     key+=std::to_string(dim)+(nbFlash?"!":"");
     if(key==nbLastLine) return;
@@ -257,8 +266,35 @@ static void NbTrackTick() {
     unsigned game=0;
     {auto guard=Achievements::GetLock();
      if(Achievements::HasActiveGame() && !Achievements::IsHardcoreModeActive()) game=Achievements::GetGameID();}
+    static unsigned seen=0,recorded=0;
+    static Clock::time_point retry{};
+    if(game!=nbPinGame) {recorded=0;retry={};}
     NbPinSession(game);
-    if(nbFlash || !nbPins.ids.empty()) NbRenderPins(Achievements::GetPS5GameAchievements());
+    unsigned changes=nbra::changes.load();
+    bool capture=game && (changes!=seen || (game!=recorded && now>=retry));
+    if(!capture && !nbFlash && nbPins.ids.empty()) return;
+    auto snapshot=Achievements::GetPS5GameAchievements();
+    if(capture && !snapshot.busy && snapshot.game_id==game) {
+        retry=now+std::chrono::seconds(10);
+        seen=changes;
+        std::string user;
+        {auto guard=Achievements::GetLock();
+         if(Achievements::HasActiveGame() && Achievements::GetGameID()==game)
+            if(auto name=Achievements::GetLoggedInUserName()) user=name;}
+        auto serial=VMManager::GetDiscSerial();
+        nb::Progress stats;
+        stats.update(snapshot.entries,3);
+        if(stats.total && !user.empty() && !serial.empty()) {
+            std::string recent;
+            if(!stats.visible.empty()) {
+                const auto& a=snapshot.entries[stats.visible.front()];
+                if(a.unlocked_at>0) recent=a.title;
+            }
+            nbra::save(user,serial,{stats.earned,stats.total,stats.score,stats.points,recent});
+            recorded=game;
+        } else recorded=0;
+    }
+    if(nbFlash || !nbPins.ids.empty()) NbRenderPins(snapshot);
 }
 void NbResumeTick(bool userAction) {
     NbTrackTick();
@@ -274,7 +310,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 46 timed save "+serial,true);
+                nbstate::report("Test 47 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -449,7 +485,7 @@ static void NbLoop()
     const int shortcuts=game.stem.empty()?7:8;
     int cheatFilter=0;
     std::vector<int> cheats;
-    auto rowCount=[&]{return page==0?shortcuts+2:page==5?std::max(1,int(progress.visible.size())):page==6?int(cheats.size())+1:page==1?10:page<4?1:page==4?17:int(pages[page].rows.size());};
+    auto rowCount=[&]{return page==0?shortcuts+2:page==5?std::max(1,int(progress.visible.size())):page==6?int(cheats.size())+1:page==1?10:page<4?1:page==4?19:int(pages[page].rows.size());};
     auto draw=[&]{
         nb::Frame f;
         auto& p=pages[page];
@@ -540,9 +576,15 @@ static void NbLoop()
             add(14,"Show tracker",nbShow?"On":"Off");
             add(15,"Compact tracker",nbCompact?"On":"Off");
             add(16,"Auto-dim tracker",nbFade?"After 60s":"Off");
+            constexpr const char* timers[]={"Off","After 30s","After 60s","After 120s"};
+            constexpr const char* styles[]={"Full","Compact","Off"};
+            add(17,"Auto-hide tracker",timers[nbHide]);
+            add(18,"RA unlock pop-up",styles[nbra::toast.load()]);
             add(8,"Auto-resume (all games)",nbstate::skip?"On":"Off");
             f.hint="Left / Right   Change      Cross   Select";
-            if(msg.empty()) f.status=row>=10?"All games. Pin up to three goals with R3 in Achievements.":row==0?"Separate automatic save. Manual slots stay untouched.":
+            if(msg.empty()) f.status=row==18?"Casual only. Compact shows the badge, title and points. Sound is separate.":
+                row==17?"Progress updates or resuming from Quick Settings bring hidden pins back.":
+                row>=10?"All games. Pin up to three goals with R3 in Achievements.":row==0?"Separate automatic save. Manual slots stay untouched.":
                 row==1?"Changes internal resolution only. Relaunch if needed.":
                 row==9?"May briefly pause gameplay. Three backups per disc.":
                 row==8?"Cross resumes automatically. R3 then Triangle shows launch choices.":
@@ -619,7 +661,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 46: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 47: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -770,7 +812,7 @@ static void NbLoop()
             bool ok=false;
             if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
                 auto stats=OrbisNfs::GetStats();
-                int written=fprintf(out,"nasbridge-smb-46\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
+                int written=fprintf(out,"nasbridge-smb-47\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
                     unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
                     (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
                     nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));
@@ -788,6 +830,8 @@ static void NbLoop()
                 if(row==14) nbShow=!nbShow;
                 if(row==15) nbCompact=!nbCompact;
                 if(row==16) nbFade=!nbFade;
+                if(row==17) nbHide=nb::wrap(nbHide+step,4);
+                if(row==18) nbra::toast=nb::wrap(nbra::toast.load()+step,3);
                 if(!nbShow) nb::trackRevision=0;
                 nbLastLine.clear();
                 if(nbFlash || !nbPins.ids.empty()) NbRenderPins(Achievements::GetPS5GameAchievements());

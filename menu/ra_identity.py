@@ -35,6 +35,8 @@ data = header.read_text()
 anchor = "std::shared_ptr<const std::vector<uint8_t>> image;"
 assert data.count(anchor) == 1
 header.write_text(data.replace(anchor, anchor + "\n\t\tint64_t unlocked_at = 0;\n\t\tstd::string measured; float percent = 0;"))
+(core/"include-orbis/NBRecord.h").write_bytes(Path("menu/record.h").read_bytes())
+runtime='#include "../ps5/coreorbis/include-orbis/NBRecord.h"\n'+runtime
 anchor = "entry.unlocked = achievement->unlocked != RC_CLIENT_ACHIEVEMENT_UNLOCKED_NONE;"
 assert runtime.count(anchor) == 1
 # Reuse native badge, sound and notification preferences. Don't synthesize unlocks on refresh.
@@ -43,8 +45,10 @@ def once(old, new):
     assert runtime.count(old) == 1, old
     runtime = runtime.replace(old, new)
 
+once('void Achievements::HandleUnlockEvent(const rc_client_event_t* event)\n{',
+     'void Achievements::HandleUnlockEvent(const rc_client_event_t* event)\n{\n\t++nbra::changes;')
 once('PS5Toast(PS5ToastKind::Unlock, title, cheevo->description, badge_path, badge_url);',
-     'PS5Toast(PS5ToastKind::Unlock, std::to_string(cheevo->points) + " pts - " + title, cheevo->description ? cheevo->description : "", badge_path, badge_url);')
+     'if (int mode=nbra::toast.load(); mode!=2) PS5Toast(PS5ToastKind::Unlock, std::to_string(cheevo->points) + " pts - " + title, mode==0 && cheevo->description ? cheevo->description : "", badge_path, badge_url);')
 once('PS5Toast(PS5ToastKind::Mastery, title, message, s_game_icon, s_game_icon_url);',
      '''PS5Toast(PS5ToastKind::Mastery, std::string("Set complete - ") + s_game_title,
             std::to_string(s_game_summary.num_unlocked_achievements) + " achievements, " +
