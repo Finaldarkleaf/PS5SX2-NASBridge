@@ -2,6 +2,16 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 50 — Settings protection
+
+Close the app and replace only eboot.bin for this upgrade. Keep /data/PCSX2 and the NAS configuration in place. No save migration is required. Test 49 streaming and input behavior are retained.
+
+Settings backup v1 checks gs.ini at startup, each game INI when opened, and global tracker preferences when loaded. Existing valid settings get adjacent .nb-v1 snapshots with a checksum and a previous generation (.prev) on changes. Keep these files private like the original settings. Clearly damaged files such as binary or truncated input are copied to .nb-damaged before recovery from a verified snapshot. Missing files stay missing. The checks cannot catch every invalid option or syntactically plausible edit.
+
+In Quick Settings → Gameplay, select Settings backup v1 and press Cross to check current files. Reset display options clears only the resolution multiplier and FPS overlay settings for the chosen scope. Reset tracker options restores global tracker and pop-up defaults. Both require Cross twice. Relaunch after display reset or recovery.
+
+Snapshots cover settings only. Keep separate backups of memory cards, save states, game data, NAS profiles and account files. These and library history, favourites and pinned goals are outside the reset.
+
 ## Test 49 — Test 47 gameplay baseline
 
 Restores Test 47 streaming and recovery behavior after reports of higher latency and missed inputs in Test 48. The cause is unconfirmed. Compare identical scenes and controller settings on console. Test 47 features and Casual-only achievements remain enabled.

@@ -121,7 +121,8 @@ assert code.count(anchor)==1
 header.write_text(code.replace(anchor,anchor+"""
     bool NbEnabled(const Row& r) const {return CheatOn(r.label);}
     unsigned NbCount() const {return unsigned(m_own.cheats.size());}
-    bool NbDisableAll();"""))
+    bool NbDisableAll();
+    bool NbDisplayReset(const std::vector<settings::Change>& changes) {return Save(changes);}"""))
 source=frontend/"fe_options.cpp"
 code=source.read_text()
 anchor="bool OptionsSheet::SetCheat("
@@ -137,3 +138,28 @@ source.write_text(code.replace(anchor,"""bool OptionsSheet::NbDisableAll()
 }
 
 """+anchor).replace('c.description.empty() ? c.file : c.description + " (" + c.file + ")"','c.description'))
+
+# Protect global and per-game INIs without scanning the library or touching saves.
+(frontend/"NBProtect.h").write_bytes(Path("menu/protect.h").read_bytes())
+def inject(path, edits):
+    data='#include "NBProtect.h"\n'+path.read_text()
+    for old,new in edits:
+        assert data.count(old)==1,old
+        data=data.replace(old,new)
+    path.write_text(data)
+inject(source, [
+    ('ReadFile(m_path, text);','nbprotect::protect(m_path);\n\tReadFile(m_path, text);'),
+    ('ReadFile(m_paths.gs_ini, g);','nbprotect::protect(m_paths.gs_ini);\n\t\tReadFile(m_paths.gs_ini, g);'),
+    ('if (!EditSettingsFile(m_path,','if (!nbprotect::protect(m_path)) { m_status="Backup unavailable. Settings unchanged"; return false; }\n\tif (!EditSettingsFile(m_path,'),
+    ('if (!ApplyRecommended(m_path,','if (!nbprotect::protect(m_path)) { m_status="Backup unavailable. Settings unchanged"; return false; }\n\t\t\t\tif (!ApplyRecommended(m_path,')
+])
+# An intentionally empty reset should never be confused with a truncated file.
+inject(frontend/"fe_settings.cpp", [
+    ('if (!WriteFileAtomic(path, out))','if (out.find_first_not_of(" \\t\\r\\n")==std::string::npos) out="# Defaults\\n";\n\tif (!WriteFileAtomic(path, out))')
+])
+b=boot.read_text()
+for anchor,expr in [('orbis_boot_log_release("after the jailbreak");','"/data/PCSX2/gs.ini"'),
+                    ('s_game_ini_path = "/data/PCSX2/settings/" + stem + ".ini";','s_game_ini_path')]:
+    assert b.count(anchor)==1,anchor
+    b=b.replace(anchor,anchor+'\n  nbprotect::protect('+expr+');')
+boot.write_text(b)
