@@ -42,12 +42,6 @@ edit('else if(in.cross && !m_prev.cross) shelfcache::queue', '''else if(in.trian
                 gridui::info=false;nbstate::prompt=true;resumeDirty=true;
             } else Sound(Sfx::Edge,0);
         }
-        else if(in.l1 && !m_prev.l1 && m_cfg.achievements.state) {
-            gridui::info=false;
-            m_account.Open();
-            m_ime_field=-1;
-            m_held=0;
-        }
         else if(in.square && !m_prev.square) {
             gridui::info=false;hub::home().open=true;hub::home().page=0;hub::home().row=0;hub::home().note.clear();
         }
@@ -257,8 +251,6 @@ edit('line(590,36,"GAME INFORMATION",accent);','''line(590,36,"GAME INFORMATION"
         std::string sessions=stat.launches?std::to_string(stat.launches)+" launches    Avg "+nblib::duration(stat.tracked/stat.launches):"No tracked sessions";
         m_fonts->AddText(ui,Fit(*m_fonts,sessions,34*k,730*k).c_str(),1142*k,1660*k,34*k,dim,.3f,Fonts::Center);''')
 edit('std::string info=stat.order?"Played "', 'std::string info=db.view==nblib::Recent && stat.played>0?"Last played "+nbstate::localStamp(stat.played):stat.order?"Played "')
-edit('line(1550,38,"Cross  Refresh', '''if(m_cfg.achievements.state) line(1470,36,"L1   RetroAchievements account",white);
-        line(1550,38,"Cross  Refresh''')
 edit('if (on_password && !m_account.password.empty())','''if(field) hint("#R1",nullptr,"Built-in keyboard");
             if (on_password && !m_account.password.empty())''')
 edit('else if (pressed(in.cross, m_prev.cross) && m_account.Accept', '''else if (pressed(in.r1,m_prev.r1) && !m_account.editing && !m_account.account.busy &&
@@ -275,7 +267,7 @@ edit('nblib::session().start(s_game_path);','''nbstate::launched=s_game_path;
     hub::resume.clear();
     nbstate::gate.armed=true;
     nbstate::tracing=true;
-    nbstate::trace("Test 37: queued",true);
+    nbstate::trace("Test 38: queued",true);
 
   }
   nblib::session().start(s_game_path);''')

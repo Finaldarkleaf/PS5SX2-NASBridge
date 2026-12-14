@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../frontend/fe_options.h"
+#include "Achievements.h"
 #include "MTGS.h"
 #include "SPU2/spu2.h"
 #include <ctime>
@@ -86,7 +87,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 37 timed save "+serial,true);
+                nbstate::report("Test 38 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -193,14 +194,15 @@ static void NbLoop()
     std::vector<Page> pages;
     auto build=[&]{
         sheet.Open(paths,global?nullptr:&game);
-        pages={{"Game",{}},{"State slots",{}},{"Audio",{}},{"NASBridge",{}},{"Gameplay",{}}};
+        pages={{"Game",{}},{"State slots",{}},{"Audio",{}},{"NASBridge",{}},{"Gameplay",{}},{"Achievements",{}},{"Cheats",{}}};
         for(int tab:{fe::kTabSettings,fe::kTabControls}) {
             sheet.SetTab(tab);
             std::string group;
             for(auto r:sheet.rows()) {
                 if(r.kind==Kind::Header) {group=r.label;continue;}
                 if(r.kind!=Kind::Option && r.kind!=Kind::Patch && r.kind!=Kind::Cheat) continue;
-                if(pages.size()==5 || pages.back().name!=group || pages.back().tab!=tab)
+                if(r.kind==Kind::Cheat) {pages[6].rows.push_back(r);continue;}
+                if(pages.size()==7 || pages.back().name!=group || pages.back().tab!=tab)
                     pages.push_back({group,{},tab});
                 pages.back().rows.push_back(r);
             }
@@ -232,7 +234,15 @@ static void NbLoop()
     nb::painted=false;
     nb::key=0;
     int first=0;
-    auto rowCount=[&]{return page==0?(game.stem.empty()?7:8):page==1?10:page<4?1:page==4?10:int(pages[page].rows.size());};
+    fe::GameAchievementsState achievements;
+    int unlocked=0;
+    auto refreshSet=[&]{
+        achievements=Achievements::GetPS5GameAchievements();
+        unlocked=0;
+        for(const auto& a:achievements.entries) unlocked+=a.unlocked;
+    };
+    const int shortcuts=game.stem.empty()?7:8;
+    auto rowCount=[&]{return page==0?shortcuts+2:page==5?std::max(1,int(achievements.entries.size())):page==6?std::max(1,int(pages[6].rows.size())):page==1?10:page<4?1:page==4?10:int(pages[page].rows.size());};
     auto draw=[&]{
         nb::Frame f;
         auto& p=pages[page];
@@ -267,7 +277,9 @@ static void NbLoop()
             add(4,"Restart game");add(5,"Back to shelf",savedNow?"Saved":!nb::autosave?"Save off":canAuto()?"Auto-save":"Unavailable");
             add(6,"Create auto-save now",savedNow?"Verified":existsNow?"Replace":"Create");
             if(!game.stem.empty()) add(7,"Edit settings for",global?"All games":"This game");
-            f.hint=row==5?"Cross   Leave     Square   Leave without saving":"Cross  select     R1  state slots";
+            add(shortcuts,"Achievements","View set");
+            add(shortcuts+1,"Cheats","This game");
+            f.hint=row==5?"Cross   Leave     Square   Leave without saving":"Cross  Select    Triangle  Achievements    R1  Saves";
         } else if(page==1) {
             for(int i=0;i<10;i++) if(i>=base && i<base+9)
                 add(i,"Slot "+std::to_string(i+1),stamp(i+1));
@@ -312,6 +324,37 @@ static void NbLoop()
                 row==9?"May briefly pause gameplay. Three backups per disc.":
                 row==8?"Cross resumes automatically. R3 then Triangle shows launch choices.":
                 row==6?"Hold for two seconds. Avoid overlapping game shortcuts.":"Changes apply on resume";
+        } else if(page==5) {
+            const auto& list=achievements.entries;
+            f.scope=std::to_string(unlocked)+" / "+std::to_string(list.size())+" unlocked";
+            if(list.empty()) {
+                add(0,"No achievements loaded");
+                f.status=achievements.message.empty()?"Check sign-in on the shelf with L1 + Square":achievements.message;
+            } else {
+                for(int i=base;i<int(list.size()) && i<base+9;++i) {
+                    const auto& a=list[i];
+                    add(i,a.title,std::string(a.unlocked?"Unlocked   ":"Locked   ")+std::to_string(a.points)+" pts");
+                }
+                f.status=list[row].description;
+            }
+            f.hint="Left / Right  Page    Cross  Refresh    Triangle  Menu";
+        } else if(page==6) {
+            f.scope="THIS GAME";
+            if(global) {
+                add(0,game.stem.empty()?"No game settings available":"Switch to This game");
+                f.hint="Triangle  Menu";
+                if(!game.stem.empty()) f.hint="Cross  Switch scope    Triangle  Menu";
+            } else if(p.rows.empty()) {
+                add(0,"No named cheats found");
+                f.status="Check "+paths.cheats_dir+" for "+game.serial+" .pnach files";
+                f.hint="Triangle  Menu";
+            } else {
+                sheet.SetTab(fe::kTabSettings);
+                for(int i=base;i<int(p.rows.size()) && i<base+9;++i)
+                    add(i,p.rows[i].label,sheet.Value(p.rows[i]));
+                if(msg.empty()) f.status=p.rows[row].patch_desc;
+                f.hint="Cross  Toggle    Relaunch to apply    Triangle  Menu";
+            }
         } else {
             sheet.SetTab(p.tab);
             for(int i=base;i<int(p.rows.size()) && i<base+9;i++)
@@ -329,7 +372,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 37: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 38: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -358,6 +401,24 @@ static void NbLoop()
         int count=rowCount();
         if(k==1024 || k==2048) {
             page=nb::wrap(page+(k==1024?-1:1),int(pages.size()));row=first=0;
+            if(page==5) refreshSet();
+        } else if(page==0 && (k==4096 || (k==0x4000 && row>=shortcuts))) {
+            page=k==4096 || row==shortcuts?5:6;
+            first=row=0;
+            if(page==5) refreshSet();
+        } else if((page==5 || page==6) && k==4096) {
+            page=row=first=0;
+        } else if(page==5 && k==0x4000) {
+            refreshSet();row=std::min(row,rowCount()-1);
+        } else if(page==5 && (k==32 || k==128)) {
+            row=std::clamp(row+(k==32?9:-9),0,count-1);
+        } else if(page==6 && k==0x4000) {
+            if(global && !game.stem.empty()) {global=false;build();row=first=0;}
+            else if(!pages[6].rows.empty()) {
+                auto r=pages[6].rows[row];
+                bool ok=sheet.Step(r,1);
+                msg=ok?"Cheat setting saved. Relaunch to apply":"Could not save cheat setting";
+            }
         } else if(k==16 || k==64) row=nb::wrap(row+(k==16?-1:1),count);
         else if(page==0 && row==5 && k==0x8000) {
             if(armed==0x8000) {request=3;break;}
@@ -423,7 +484,7 @@ static void NbLoop()
             } else if(row==8) ok=nbstate::toggle();
             else if(row==7) {
                 bool found=false;
-                for(int j=5;j<int(pages.size()) && !found;++j)
+                for(int j=7;j<int(pages.size()) && !found;++j)
                     for(int i=0;i<int(pages[j].rows.size());++i) {
                         auto def=pages[j].rows[i].def;
                         if(def && def->key=="PS5SX2/SaveButton1") {
@@ -449,7 +510,7 @@ static void NbLoop()
                 if(row==6) adjust("PS5SX2/NBShortcut",nb::shortcut,3);
             }
             if(!ok) msg="Could not save setting";
-        } else if(page>=5 && (k==32 || k==128 || k==4096 || k==0x4000)) {
+        } else if(page>=7 && (k==32 || k==128 || k==4096 || k==0x4000)) {
             auto r=pages[page].rows[row];
             bool ok=k==4096?sheet.Reset(r):sheet.Step(r,k==128?-1:1);
             dirty|=ok;
