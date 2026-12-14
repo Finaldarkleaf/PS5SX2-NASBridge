@@ -74,7 +74,7 @@ ra=Path("upstream/pcsx2/Achievements.cpp")
 src=ra.read_text()
 a=src.index("if (!secretsInterface->Save(params->error))")
 b=src.index("params->result = false;",a)
-ra.write_text(src[:b]+'Error::SetString(params->error, "NB_SAVE_FAILED");\\n        '+src[b:])
+ra.write_text(src[:b]+'Error::SetString(params->error, "NB_SAVE_FAILED"); '+src[b:])
 boot=root/"main-boot.cpp"
 src=boot.read_text()
 a=src.index("  fe.gamedb_file =")
