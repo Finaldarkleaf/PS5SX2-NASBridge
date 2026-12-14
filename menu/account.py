@@ -3,13 +3,27 @@ from pathlib import Path
 root = Path("upstream/ps5/coreorbis")
 p = root / "orbis-shims/ProsperoAchievements.cpp"
 s = p.read_text()
-a = s.index("struct stat st;", s.index("bool OrbisAchievementsInit("))
+a = s.index("const std::string path = directory", s.index("bool OrbisAchievementsInit("))
 b = s.index("\n\t{", s.index("account.state.available = loaded", a))
 s = "#include <cerrno>\n#include <fcntl.h>\n#include <unistd.h>\n" + s[:a] + """
     account.state = {};
+    const std::string original = directory + "/achievements-secrets.ini";
+    const std::string alternate = directory + "/nasbridge-ra-private.ini";
+    std::string path = original;
+    bool denied = false;
     auto check = [&]() -> std::string {
         struct stat st{};
-        const int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+        account.credentials = std::make_unique<INISettingsInterface>(path);
+        const int flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK;
+        int fd = open(path.c_str(), flags);
+        if (fd < 0 && path == original && (errno == EACCES || errno == EPERM)) {
+            denied = true;
+            return "Account access denied";
+        }
+        if (fd < 0 && errno == ENOENT && path == alternate) {
+            fd = open(path.c_str(), flags | O_CREAT | O_EXCL, 0600);
+            if (fd < 0) return "Private account create failed (" + std::to_string(errno) + ")";
+        }
         if (fd < 0) {
             if (errno == ENOENT) return {};
             return "Account open failed (" + std::to_string(errno) + ")";
@@ -31,17 +45,48 @@ s = "#include <cerrno>\n#include <fcntl.h>\n#include <unistd.h>\n" + s[:a] + """
         return {};
     };
     account.state.message = check();
+    if (denied) {
+        path = alternate;
+        account.state.message = check();
+    }
     account.state.available = account.state.message.empty();
+    if (denied && account.state.available)
+        account.state.message = "Using private NASBridge account storage";
     if (!account.state.available)
         account.credentials = std::make_unique<INISettingsInterface>(std::string{});
 """ + s[b:]
 s = s.replace('if (!account.state.available)\n\t\taccount.state.message = "Could not read or protect account storage.";', '')
 assert "Could not read or protect" not in s
 p.write_text(s)
+# Host-only fault injection, including when CI runs as root.
+mock = s.replace("int fd = open(path.c_str(), flags);",
+    "int fd = path == original ? (errno = EACCES, -1) : open(path.c_str(), flags);")
+assert mock != s
+(root / "tests/achievements/denied.cpp").write_text(mock)
 
 p = root / "tests/achievements/test_account.cpp"
 s = p.read_text()
 a = s.index("// pr9n", s.index("const std::string path = directory"))
+(p.parent / "denied_test.cpp").write_text(s[:a] + """
+    std::ofstream(path) << "original";
+    MemorySettingsInterface settings;
+    assert(OrbisAchievementsInit(settings,directory));
+    auto service=OrbisAchievementsAccountService();
+    assert(service.login("first","synthetic-password"));
+    OrbisAchievementsWaitForLogin();
+    assert(service.state().authenticated);
+    auto other=directory+"/nasbridge-ra-private.ini";
+    struct stat st{};
+    assert(stat(other.c_str(),&st)==0 && (st.st_mode & 0777)==0600);
+    assert(OrbisAchievementsInit(settings,directory));
+    assert(service.state().saved && service.state().username=="first");
+    service.logout();
+    assert(!service.state().saved);
+    std::string original;
+    std::ifstream(path) >> original;
+    assert(original=="original");
+}
+""")
 p.write_text(s[:a] + """
     {
         MemorySettingsInterface probe;
