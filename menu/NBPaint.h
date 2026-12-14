@@ -46,7 +46,8 @@ inline std::shared_ptr<Pixels> compose(const Frame& f,const Image& art,const fe:
     box(18,18,418,864,32,0xe53a271e);
     box(48,52,10,29,5,lavender);
     text(72,66,325,26,"PS5SX2-NASBridge",white);
-    int aw=f.states?360:252,ah=f.states?270:354;
+    int aw=f.badge?192:f.states?360:252,ah=f.badge?192:f.states?270:354;
+    if(!f.notice.empty()) text(820,56,300,17,f.notice,gold);
     int ax=(454-aw)/2,ay=128+(354-ah)/2;
     box(ax-3,ay-3,aw+6,ah+6,12,0xff60453e);
     box(ax,ay,aw,ah,8,0xff1f1412);
@@ -84,7 +85,8 @@ inline std::shared_ptr<Pixels> compose(const Frame& f,const Image& art,const fe:
             box(468,y,1030,55,17,f.confirm?gold:0xffffe9e4);
             box(477,y+12,5,31,2,0xffb44867);
         }
-        text(500,y+27,f.restart[i]?505:610,29,f.label[i],sel?ink:white);
+        if(f.enabled[i]) box(1092,y+19,16,16,8,sel?0xff367232:0xff81e66c);
+        text(500,y+27,f.restart[i]?505:f.enabled[i]?580:610,29,f.label[i],sel?ink:white);
         if(f.restart[i]) text(1010,y+27,104,20,"Restart",sel?ink:gold);
         text(1124,y+27,346,26,f.value[i],sel?ink:lavender,true);
     }
@@ -94,8 +96,19 @@ inline std::shared_ptr<Pixels> compose(const Frame& f,const Image& art,const fe:
         box(1505,188+(519-h)*f.first/(f.total-9),5,h,2,lavender);
     }
     box(482,726,1004,2,0,0xff4e3833);
-    text(482,767,1000,26,f.status.empty()?"Game paused":f.status,f.confirm||f.restart[f.selected]?gold:lavender);
-    text(482,836,760,25,f.hint,white);
+    std::string detail=f.status.empty()?"Game paused":f.status;
+    auto tone=f.confirm||f.restart[f.selected]?gold:lavender;
+    for(int line=0;line<3 && !detail.empty();++line) {
+        size_t cut=detail.size();
+        if(line<2) while(font.Measure(detail.substr(0,cut).c_str(),22)>990) {
+            auto prev=detail.rfind(' ',cut-1);
+            if(prev==std::string::npos || !prev) break;
+            cut=prev;
+        }
+        text(482,747+line*25,1000,22,detail.substr(0,cut),tone);
+        detail.erase(0,cut+1);
+    }
+    text(482,836,760,23,f.hint,white);
     text(1236,836,250,25,"Circle   Resume",muted,true);
     return result;
 }

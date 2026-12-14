@@ -267,7 +267,7 @@ edit('nblib::session().start(s_game_path);','''nbstate::launched=s_game_path;
     hub::resume.clear();
     nbstate::gate.armed=true;
     nbstate::tracing=true;
-    nbstate::trace("Test 38: queued",true);
+    nbstate::trace("Test 39: queued",true);
 
   }
   nblib::session().start(s_game_path);''')

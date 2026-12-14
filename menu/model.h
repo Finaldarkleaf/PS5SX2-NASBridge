@@ -20,7 +20,25 @@ inline int scrollStart(int first,int row,int count) {
     if(row<first) return row;
     return row>=first+9 ? row-8 : first;
 }
+struct Progress {
+    unsigned total=0,earned=0,points=0,score=0;
+    bool warning=false;
+    std::vector<int> visible;
+    template<class List> void update(const List& list,int filter) {
+        *this=Progress{};
+        for(int i=0;i<int(list.size());++i) {
+            const auto& a=list[i];
+            if(!a.points && a.title=="Warning: Unknown Emulator") {warning=true;continue;}
+            ++total;points+=a.points;
+            if(a.unlocked) {++earned;score+=a.points;}
+            if(!filter || (filter==1 && !a.unlocked) || (filter==2 && a.unlocked)) visible.push_back(i);
+        }
+    }
+    unsigned percent() const {return total?100*earned/total:0;}
+};
 struct Frame {
+    bool enabled[9]={},badge=false;
+    std::string notice;
     int first=0,total=0;
     std::string title, scope, hint, status, label[9], value[9];
     std::string game,serial,time,performance,network,prev,next;

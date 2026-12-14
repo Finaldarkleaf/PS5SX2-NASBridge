@@ -4,6 +4,15 @@
 #include "shelf.h"
 #include <cassert>
 int main() {
+    struct Entry {std::string title;unsigned points;bool unlocked;};
+    std::vector<Entry> sample={{"Warning: Unknown Emulator",0,true},{"Arcade - Talim",5,true},{"Other",0,false}};
+    nb::Progress stats;
+    stats.update(sample,0);
+    assert(stats.warning && stats.total==2 && stats.earned==1 && stats.visible.size()==2 && stats.percent()==50);
+    assert(stats.points==5 && stats.score==5);
+    stats.update(sample,1);assert(stats.visible.size()==1 && stats.visible.front()==2);
+    stats.update(sample,2);assert(stats.visible.size()==1 && stats.visible.front()==1);
+    sample.clear();stats.update(sample,0);assert(!stats.warning && stats.visible.empty() && !stats.percent());
     for(int n=1;n<=100;n++) {
         int first=0;
         for(int i=0;i<2*n;i++) {

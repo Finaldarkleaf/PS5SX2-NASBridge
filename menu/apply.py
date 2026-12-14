@@ -105,3 +105,29 @@ for token in ["rcntFreeze","gsFreeze","vuMicroFreeze","vuJITFreeze","gifFreeze",
     assert code.count(line)==1,line
     code=code.replace(line,'if (!IsSaving()) NbStateStep("'+token+'");\n\t'+line)
 ss.write_text(code)
+
+# One settings transaction for all enabled cheat groups on the current game.
+frontend=root/"ps5/frontend"
+header=frontend/"fe_options.h"
+code=header.read_text()
+anchor="bool Step(const Row& r, int dir);"
+assert code.count(anchor)==1
+header.write_text(code.replace(anchor,anchor+"""
+    bool NbEnabled(const Row& r) const {return CheatOn(r.label);}
+    unsigned NbCount() const {return unsigned(m_own.cheats.size());}
+    bool NbDisableAll();"""))
+source=frontend/"fe_options.cpp"
+code=source.read_text()
+anchor="bool OptionsSheet::SetCheat("
+assert code.count(anchor)==1
+source.write_text(code.replace(anchor,"""bool OptionsSheet::NbDisableAll()
+{
+    if(m_global || m_own.cheats.empty()) return false;
+    std::vector<Change> changes;
+    for(const auto& group:m_own.cheats)
+        changes.push_back({Change::CheatOff,group,{}});
+    changes.push_back({Change::Set,"EmuCore/EnableCheats","false"});
+    return Save(changes);
+}
+
+"""+anchor).replace('c.description.empty() ? c.file : c.description + " (" + c.file + ")"','c.description'))
