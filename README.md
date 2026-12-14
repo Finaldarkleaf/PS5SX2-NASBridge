@@ -2,6 +2,14 @@
 
 Baseline 1 reached the shelf and gameplay on PS5. SMB Test 7 adds direct, read-only network reads to the same RADV build. The console tester confirmed that Test 7 listed games and played over SMB with working sound, loading and graphics. The console tester confirmed faster shelf browsing in Test 11. Test 13 worked well on console. Test 14 gameplay was confirmed on console. Test 15 worked on console. Test 16 screenshots confirm the pause menu and save preview on console. NFS regression checks remain open.
 
+## Test 38 — In-game achievements and cheats
+
+[Download Test 38](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49197081933/artifacts/16711360658). Close the app and replace only /data/homebrew/PPSA99203/eboot.bin. The separate ELF inspection artifact is experimental. Return to shelf still depends on /app0/eboot.bin.
+
+Use L1 + Square on the shelf for account management. Test 37 was confirmed on PS5 with Soulcalibur II, an online unlock and persistent sign-in.
+
+Open Quick Settings with L2 + Down by default. On the first page press Triangle for the active achievement set, Left/Right to page and Cross to refresh. R1 from Achievements opens Cheats. Cross toggles an installed named per-game cheat. Relaunch the game to apply changes. Triangle returns to the first page from either view. Console verification pending.
+
 ## Test 37 — RetroAchievements access denied
 
 [Download Test 37](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/actions/runs/49191225865/artifacts/16708297229). Close the app and replace only eboot.bin. If the original account file denies access, NASBridge uses a separate private nasbridge-ra-private.ini in the same directory. The original takes priority if readable again. Keep both files private. Signing out affects only the active file.
