@@ -9,7 +9,7 @@
 +#define SMB_CONFIG "/data/ps5sx2-smb.ini"
 +#endif
  #include <vector>
-@@ -141,2 +147,156 @@
+@@ -141,2 +147,152 @@
  // ---- shares ----
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// Included inside OrbisNfs. All client operations run under Share::mutex.
@@ -30,7 +30,7 @@
 +    void trace(const char* msg) {
 +#ifdef __PROSPERO__
 +        if (FILE* log = std::fopen("/data/ps5sx2-smb-status.txt","wb")) {
-+            std::fprintf(log,"nasbridge-smb-48\nSMB: %s\n",msg);
++            std::fprintf(log,"nasbridge-smb-49\nSMB: %s\n",msg);
 +            std::fclose(log);
 +        }
 +#endif
@@ -122,7 +122,7 @@
 +            r->status = code;
 +            r->done = true;
 +        };
-+        const double deadline = Now() + (resume ? ms/1000.0 : (guest ? 3.0 : 5.0));
++        const double deadline = Now() + (guest ? 3.0 : 5.0);
 +        int rc = smb2_connect_share_async(ctx,host.c_str(),share.c_str(),login,finish,&reply);
 +        while (!rc && !reply.done) {
 +            if (Now() >= deadline) { rc = -ETIMEDOUT; break; }
@@ -135,12 +135,8 @@
 +        if (reply.done) rc=reply.status;
 +        if (rc) {
 +            lastError = rc;
-+            if(rc==-EACCES || rc==-EPERM) state="Access denied. Check login and share permissions";
-+            else if(rc==-ENOENT) state="Share not found. Check share name";
-+            else if(rc==-ECONNREFUSED) state="Connection refused. Check NAS SMB service";
-+            else if(rc==-ETIMEDOUT) state="Timed out. Check NAS and network";
-+            else if(rc==-EHOSTUNREACH || rc==-ENETUNREACH) state="NAS unreachable. Check network and address";
-+            else state=std::string(phase.load())+" ("+std::to_string(rc)+")";
++            state = std::string(anonymous ? "anonymous " : guest ? "guest " : "user ") +
++                phase.load() + " (" + std::to_string(rc) + ")";
 +            phase.store("closing failed connection");
 +            reset(); // cancel callbacks before the stack reply goes out of scope
 +            return false;
@@ -149,7 +145,7 @@
 +        if(resume) return true;
 +        phase.store("reading share directory");
 +        auto* dir=smb2_opendir(ctx,folder.empty() ? "" : folder.c_str()+1);
-+        if (!dir) { state="Folder unavailable. Check path and read permission"; reset(); return false; }
++        if (!dir) { state="SMB folder unavailable"; reset(); return false; }
 +        phase.store("indexing directory");
 +        root.clear();
 +        while (auto* e=smb2_readdir(ctx,dir))
@@ -166,11 +162,11 @@
 +};
 +
  struct Share
-@@ -147,2 +307,3 @@
+@@ -147,2 +303,3 @@
  	std::mutex mutex; // the context: one call at a time; also guards everything below
 +	std::shared_ptr<SmbClient> smb;
  	nfs_context* nfs = nullptr;
-@@ -318,2 +479,32 @@
+@@ -318,2 +475,32 @@
  		return false;
 +	if (s.smb)
 +	{
@@ -203,11 +199,11 @@
 +		return s.mounted;
 +	}
  	std::vector<std::string> comps;
-@@ -390,2 +581,65 @@
+@@ -390,2 +577,65 @@
  // ---- what listings said: a folder's names and their attributes, for stat() without asking the server again ----
-+static std::atomic<unsigned> smbAttempts{},smbRecovered{},smbFailures{},smbDeferred{};
++static std::atomic<unsigned> smbAttempts{},smbRecovered{},smbFailures{};
 +extern "C" unsigned nb_smb_counter(int i) {
-+    return i==0?smbAttempts.load():i==1?smbRecovered.load():i==3?smbDeferred.load():smbFailures.load();
++    return i==0?smbAttempts.load():i==1?smbRecovered.load():smbFailures.load();
 +}
 +// An independent session tests the saved INI without changing active handles.
 +extern "C" bool nb_select_profile(int id) {
@@ -269,7 +265,7 @@
 +    return nb_profile_probe(nbprofiles::active(SMB_CONFIG),start);
 +}
  struct Attr
-@@ -443,2 +697,13 @@
+@@ -443,2 +693,13 @@
  
 +Attr FromSmb(const smb2_stat_64& st)
 +{
@@ -283,7 +279,7 @@
 +}
 +
  Attr FromNfs(const nfs_stat_64& st)
-@@ -519,2 +784,10 @@
+@@ -519,2 +780,10 @@
  	g_rpcs++;
 +	if (s.smb)
 +	{
@@ -294,45 +290,44 @@
 +		return 0;
 +	}
  	const int rc = follow ? nfs_stat64(s.nfs, inner.c_str(), &ns) : nfs_lstat64(s.nfs, inner.c_str(), &ns);
-@@ -562,2 +835,6 @@
+@@ -562,2 +831,6 @@
  	std::shared_ptr<Share> share;
 +    std::shared_ptr<SmbClient> owner;
 +    std::string inner;
 +    bool changed=false;
 +	smb2fh* remote = nullptr;
  	nfsfh* fh = nullptr;
-@@ -614,2 +891,94 @@
+@@ -614,2 +887,86 @@
  // `n` bytes at `off` from the server, straight into `dst` (fewer at the end of the file; -1 when nothing came).
 +// The share mutex serializes handle replacement and reads. Other open files
 +// retain their original context until they can reopen on the new session.
 +static int SmbRead(NfsFile& f, uint8_t* dst, size_t count, uint64_t off)
 +{
 +    Share& s=*f.share;
-+    auto read=[&](SmbClient& client,smb2fh* handle) -> int {
-+        const auto limit=smb2_get_max_read_size(client.ctx);
++    auto read=[&]() -> int {
++        const auto limit=smb2_get_max_read_size(f.owner->ctx);
 +        if(!limit) return -EIO;
-+        int rc=smb2_pread(client.ctx,handle,dst,std::min<size_t>(count,limit),off);
++        int rc=smb2_pread(f.owner->ctx,f.remote,dst,std::min<size_t>(count,limit),off);
 +        return rc==0 && off<f.attr.size ? -EIO : rc;
 +    };
 +    if(f.changed) return -EIO;
 +    auto fail=[&](const std::string& reason) {
 +        Log("SMB recovery: %s",reason.c_str());
-+        s.state="Paused: "+reason;
++        s.state=reason;
 +        s.smb->trace(reason.c_str());
 +        ++smbFailures;
 +        return -EIO;
 +    };
 +    bool replacement=f.owner==s.smb;
 +    auto next=s.smb;
-+    if(next->cooldown && Now()<next->cooldown) { ++smbDeferred;return -EIO; }
 +    if(replacement) {
-+        // After a failed reconnect, skip another blocking read on the broken socket.
-+        int rc=next->cooldown ? -EIO : read(*f.owner,f.remote);
++        if(Now()<s.smb->cooldown) return -EIO;
++        int rc=read();
 +        if(rc>=0) return rc;
 +        Log("SMB pread returned %d at %llu",rc,static_cast<unsigned long long>(off));
 +        // A transport failure can return generic -1, numerically identical to -EPERM.
 +        if(rc==-EACCES || rc==-EINVAL || rc==-ENOENT)
-+            return fail(rc==-EACCES?"Read denied. Check permissions":rc==-ENOENT?"Image missing. Check NAS folder":"Invalid read request");
++            return fail("Read denied or invalid "+std::to_string(rc));
 +        ++smbAttempts;
 +        ++g_rpcs;
 +        next=std::make_shared<SmbClient>();
@@ -357,19 +352,16 @@
 +        }
 +        if(!connected) {
 +            s.smb->cooldown=Now()+5;
-+            return fail(why+". Retry on demand after 5s");
++            return fail("Offline, retry on next read after 5s: "+why);
 +        }
++        s.smb=next;
 +    }
 +    auto* handle=smb2_open(next->ctx,f.inner.c_str(),O_RDONLY);
-+    auto backoff=[&](const std::string& reason) {
-+        if(replacement) s.smb->cooldown=Now()+5;
-+        return fail(reason);
-+    };
-+    if(!handle) return backoff("Reopen failed. Check image path and permissions");
++    if(!handle) return fail("Reopen failed");
 +    smb2_stat_64 info{};
 +    if(smb2_fstat(next->ctx,handle,&info)) {
 +        smb2_close(next->ctx,handle);
-+        return backoff("Cannot verify image. Check NAS");
++        return fail("Cannot verify image");
 +    }
 +    if(info.smb2_type!=SMB2_TYPE_FILE || info.smb2_size!=f.attr.size ||
 +        info.smb2_ino!=f.attr.ino || info.smb2_mtime!=f.attr.mtime ||
@@ -378,36 +370,32 @@
 +        f.changed=true;
 +        return fail("Image changed. Restart game");
 +    }
-+    // Publish only after the same image has answered the original read.
-+    int rc=read(*next,handle);
-+    if(rc<0) {
-+        smb2_close(next->ctx,handle);
-+        return backoff("Read retry failed ("+std::to_string(rc)+")");
-+    }
-+    if(replacement) {
-+        s.smb=next;
-+        ++smbRecovered;
-+    }
 +    if(f.remote) smb2_close(f.owner->ctx,f.remote);
 +    f.remote=handle;
 +    f.owner=next;
++    int rc=read();
++    if(rc<0) {
++        next->cooldown=Now()+5;
++        return fail("Read retry failed "+std::to_string(rc));
++    }
++    if(replacement) ++smbRecovered;
 +    s.state="Read resumed";
 +    next->trace("Read resumed");
 +    return rc;
 +}
  ssize_t Fetch(NfsFile& f, uint8_t* dst, size_t n, uint64_t off)
-@@ -623,3 +992,4 @@
+@@ -623,3 +980,4 @@
  		// nfs_pread answers at most the server's read size (often 64 KB to 1 MB) a call.
 -		const int r = nfs_pread(s.nfs, f.fh, dst + got, n - got, off + got);
 +		const int r = s.smb ? SmbRead(f, dst + got, n - got, off + got)
 +			: nfs_pread(s.nfs, f.fh, dst + got, n - got, off + got);
  		g_rpcs++;
-@@ -629,3 +999,3 @@
+@@ -629,3 +987,3 @@
  				Log("reading %s at %llu: %s", f.path.c_str(), static_cast<unsigned long long>(off + got),
 -					nfs_get_error(s.nfs) ? nfs_get_error(s.nfs) : "?");
 +					s.smb ? "SMB read failed" : (nfs_get_error(s.nfs) ? nfs_get_error(s.nfs) : "?"));
  			f.error = true;
-@@ -722,2 +1092,21 @@
+@@ -722,2 +1080,21 @@
  		const std::string inner = Inner(s, w.rest);
 +		if (s.smb)
 +		{
@@ -429,22 +417,22 @@
 +		else
 +		{
  		nfsfh* fh = nullptr;
-@@ -740,2 +1129,3 @@
+@@ -740,2 +1117,3 @@
  		f->attr = FromNfs(st);
 +		}
  	}
-@@ -757,3 +1147,4 @@
+@@ -757,3 +1135,4 @@
  		std::lock_guard<std::mutex> lock(f->share->mutex);
 -		nfs_close(f->share->nfs, f->fh);
 +		if (f->remote) smb2_close(f->owner->ctx, f->remote);
 +		else nfs_close(f->share->nfs, f->fh);
  		Log("too many files open on shares (%d): %s not opened", kSlots, f->path.c_str());
-@@ -788,2 +1179,4 @@
+@@ -788,2 +1167,4 @@
  		std::lock_guard<std::mutex> lock(f->share->mutex);
 +		if (f->remote) smb2_close(f->owner->ctx, f->remote);
 +		f->remote = nullptr;
  		if (f->fh)
-@@ -955,2 +1348,12 @@
+@@ -955,2 +1336,12 @@
  	std::vector<std::string> points;
 +	auto client = std::make_unique<SmbClient>();
 +	if (client->load())
@@ -457,7 +445,7 @@
 +		shares.push_back(std::move(s));
 +	}
  	size_t at = 0;
-@@ -1060,2 +1463,30 @@
+@@ -1060,2 +1451,30 @@
  		const std::string inner = Inner(s, w.rest);
 +		if (s.smb)
 +		{
@@ -488,7 +476,7 @@
 +		else
 +		{
  		nfsdir* nd = nullptr;
-@@ -1085,2 +1516,3 @@
+@@ -1085,2 +1504,3 @@
  		nfs_closedir(s.nfs, nd);
 +		}
  	}

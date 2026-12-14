@@ -310,7 +310,7 @@ void NbResumeTick(bool userAction) {
             if(!serial.empty() && crc) {
                 auto file=nbstate::automatic(VMManager::GetSaveStateFileName(serial.c_str(),crc,1));
                 std::string status;
-                nbstate::report("Test 48 timed save "+serial,true);
+                nbstate::report("Test 49 timed save "+serial,true);
                 if(!NbWriteAuto(file,status)) {nbstate::interval=0;sys_notify(status.c_str());}
                 else nbstate::report("Timed save verified");
             }
@@ -550,8 +550,7 @@ static void NbLoop()
             add(5,"SMB reads resumed",std::to_string(nb_smb_counter(1)));
             add(6,"SMB failures",std::to_string(nb_smb_counter(2)));
             for(const auto& share:OrbisNfs::Shares()) if(share.url=="smb://nas") {
-                const bool paused=share.state.rfind("Paused: ",0)==0;
-                add(7,"SMB session",!share.mounted?"Unavailable":paused?"Read failed":share.state=="Read resumed"?"Resumed":"Mounted");
+                add(7,"SMB session",share.mounted?"Mounted":"Unavailable");
                 if(msg.empty()) f.status=share.state;
             }
             const auto hits=nb_smb_data_count(1),reads=nb_smb_data_count(0);
@@ -662,7 +661,7 @@ static void NbLoop()
     draw();
     MTGS::RunOnGSThread([]{ MTGS::SetRunIdle(true); });
     auto saveNow=[&]()->bool {
-        nbstate::report("Test 48: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
+        nbstate::report("Test 49: "+game.serial+" CRC "+std::to_string(VMManager::GetDiscCRC())+" target "+autoPath,true);
         if(!canAuto() || autoPath.empty()) {
             msg=game.serial.empty()?"No disc serial":autoPath.empty()?"Missing state path":"No disc CRC";
             nbstate::report(msg);return false;
@@ -813,10 +812,10 @@ static void NbLoop()
             bool ok=false;
             if(FILE* out=fopen("/data/PCSX2/nasbridge-diagnostics.txt","wb")) {
                 auto stats=OrbisNfs::GetStats();
-                int written=fprintf(out,"nasbridge-smb-48\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\nReads deferred during cooldown %u\n",
+                int written=fprintf(out,"nasbridge-smb-49\nFPS before pause %u\nRead MiB %llu\nSMB reads %llu\nSMB cache hits %llu\nReconnect attempts %u\nRecovered reads %u\nFailures %u\n",
                     unsigned(nb::fps.load()),(unsigned long long)(stats.bytes>>20),
                     (unsigned long long)nb_smb_data_count(0),(unsigned long long)nb_smb_data_count(1),
-                    nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2),nb_smb_counter(3));
+                    nb_smb_counter(0),nb_smb_counter(1),nb_smb_counter(2));
                 ok=fclose(out)==0 && written>0;
             }
             msg=ok?"Saved /data/PCSX2/nasbridge-diagnostics.txt":"Could not write diagnostics";
