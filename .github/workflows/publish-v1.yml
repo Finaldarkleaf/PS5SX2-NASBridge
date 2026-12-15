@@ -1,18 +1,15 @@
 name: Publish PS5SX2-NASBridge v1.0.1
 on:
-  workflow_dispatch:
-    inputs:
-      run_id:
-        description: Tested package run ID
-        required: true
-        type: string
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v1.yml']
 permissions:
   actions: read
   contents: write
 concurrency: publish-nasbridge-v1
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event.before == '6d6a3bd90a4b2bf0ed82bbab755e2942cd5e195f'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -23,14 +20,14 @@ jobs:
       - name: Require a successful package from tested v1.0.1 commit
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.run_id }}
+          RUN: '49416671002'
         run: |
           [[ "$RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '.head_sha == "f366d3ae17a3a5a9b5d13c2450fe5a4cbb19955b" and .conclusion == "success" and .path == ".github/workflows/smb-link.yml" and .head_branch == "main"'
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.run_id }}
+          run-id: '49416671002'
           name: PS5SX2-NASBridge-v1.0.1
           path: kit
       - name: Verify console build and package documentation
@@ -49,7 +46,7 @@ jobs:
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.0.1" --jq '[.[]|select(.ref=="refs/tags/v1.0.1")]|length')" = 0
           if gh release view v1.0.1 >/dev/null 2>&1; then exit 1; fi
-          gh release create v1.0.1 --draft --target "f366d3ae17a3a5a9b5d13c2450fe5a4cbb19955b" --title "PS5SX2-NASBridge v1.0.1" --notes-file RELEASE.md PS5SX2-NASBridge.elf PS5SX2-NASBridge-v1.0.1.zip SHA256SUMS
+          gh release create v1.0.1 --draft --target "$GITHUB_SHA" --title "PS5SX2-NASBridge v1.0.1" --notes-file RELEASE.md PS5SX2-NASBridge.elf PS5SX2-NASBridge-v1.0.1.zip SHA256SUMS
           mkdir downloaded
           gh release download v1.0.1 --dir downloaded
           cmp SHA256SUMS downloaded/SHA256SUMS
