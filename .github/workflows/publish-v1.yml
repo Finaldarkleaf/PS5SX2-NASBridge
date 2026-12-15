@@ -19,13 +19,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Require a successful package from this commit
+          ref: f366d3ae17a3a5a9b5d13c2450fe5a4cbb19955b
+      - name: Require a successful package from tested v1.0.1 commit
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.run_id }}
         run: |
           [[ "$RUN" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '.head_sha == env.GITHUB_SHA and .conclusion == "success" and .path == ".github/workflows/smb-link.yml" and .head_branch == "main"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '.head_sha == "f366d3ae17a3a5a9b5d13c2450fe5a4cbb19955b" and .conclusion == "success" and .path == ".github/workflows/smb-link.yml" and .head_branch == "main"'
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -48,7 +49,7 @@ jobs:
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.0.1" --jq '[.[]|select(.ref=="refs/tags/v1.0.1")]|length')" = 0
           if gh release view v1.0.1 >/dev/null 2>&1; then exit 1; fi
-          gh release create v1.0.1 --draft --target "$GITHUB_SHA" --title "PS5SX2-NASBridge v1.0.1" --notes-file RELEASE.md PS5SX2-NASBridge.elf PS5SX2-NASBridge-v1.0.1.zip SHA256SUMS
+          gh release create v1.0.1 --draft --target "f366d3ae17a3a5a9b5d13c2450fe5a4cbb19955b" --title "PS5SX2-NASBridge v1.0.1" --notes-file RELEASE.md PS5SX2-NASBridge.elf PS5SX2-NASBridge-v1.0.1.zip SHA256SUMS
           mkdir downloaded
           gh release download v1.0.1 --dir downloaded
           cmp SHA256SUMS downloaded/SHA256SUMS
