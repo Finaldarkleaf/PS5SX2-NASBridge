@@ -92,10 +92,10 @@ int main() {
     }
     nb::Pad p;
     assert(!p.poll(0,0,0));
-    assert(p.poll(64,255,1));
-    assert(p.poll(64,255,2000) && !nb::active);
-    assert(p.poll(64,255,2001) && nb::active);
-    assert(p.poll(64,255,2010) && !nb::key);
+    assert(p.poll(0x808,0,1));
+    assert(p.poll(0x808,0,2000) && !nb::active);
+    assert(p.poll(0x808,0,2001) && nb::active);
+    assert(p.poll(0x808,0,2010) && !nb::key);
     p.poll(0,0,2100);
     p.poll(0x800,0,2200);
     assert(nb::key.exchange(0)==0x800);
