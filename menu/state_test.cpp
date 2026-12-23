@@ -121,9 +121,18 @@ int main() {
     puts("Auto-save verified: header rejection, alternate directory, exact file match");
     for(int i=0;i<3;i++){
         nb::Pad pad;nb::shortcut=i;nb::active=false;
-        unsigned b=i==0?64:i==1?16:0x100400;
-        assert(pad.poll(b,255,10) && !nb::active);
-        assert(pad.poll(b,255,2010) && nb::active);
+        unsigned b=i==0?0x808:i==1?16:0x100400;
+        int trigger=i==1?255:0;
+        assert(!pad.poll(0x140,255,0)); // L2 + Down
+        assert(!pad.poll(64,255,1));
+        assert(!pad.poll(0x800,0,2));
+        assert(!pad.poll(8,0,3));
+        assert(pad.poll(b,trigger,10) && !nb::active);
+        assert(pad.poll(b,trigger,2009) && !nb::active);
+        assert(pad.poll(b,trigger,2010) && nb::active);
+        assert(pad.poll(b,trigger,2011) && pad.block);
+        assert(pad.poll(0,0,2012) && !pad.block);
+        nb::active=false;
     }
     nbstate::ResumeGate gate;
     using G=nbstate::ResumeGate;

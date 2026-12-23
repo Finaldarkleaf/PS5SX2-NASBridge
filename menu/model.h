@@ -106,7 +106,7 @@ struct Pad {
     bool poll(unsigned b,int trigger,long long now) {
         const int combo=shortcut.load();
         const bool held=combo==1?(b&16) && (trigger>128 || (b&256)):combo==2?(b&0x100000) && (b&1024):
-            ((b&64) && (trigger>128 || (b&256)));
+            ((b & 0x0808u) == 0x0808u); // R1 + Options
         if(!held) since=-1;
         if(block) {
             if(!(b&0x10fffe) && trigger<64) block=false;

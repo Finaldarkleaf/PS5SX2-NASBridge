@@ -451,7 +451,7 @@ static void NbLoop()
     const char* profileNames[]={"Performance  2x","Balanced  4x","Quality  6x"};
     const char* corners[]={"Top right","Top left","Bottom right","Bottom left"};
     const char* modes[]={"Off","FPS","FPS + load"};
-    const char* combos[]={"L2 + Down","L2 + Up","L1 + Touchpad"};
+    const char* combos[]={"R1 + Options","L2 + Up","L1 + Touchpad"};
     auto saveOption=[&](std::string key,int value) {
         auto s=std::to_string(value);
         bool ok=sheet.OwnValue(key)==s || sheet.SetOwn(key,s,"NASBridge");

@@ -48,7 +48,7 @@ The [included guest example](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/b
 | Game shelf | Touchpad / R3 | Switch shelf and grid views / open game information |
 | Game shelf | Options | Add or remove a favourite |
 | Game shelf | L1 + Square | Manage RetroAchievements sign-in |
-| In a game | L2 + Down | Open Quick Settings by default |
+| In a game | R1 + Options | Hold both for two seconds to open Quick Settings (default in source builds, v1.0.1 uses L2 + Down) |
 | Quick Settings | L1 / R1 | Switch tabs |
 | Achievements | Square / L3 / R3 | Filter / sort / pin or unpin |
 | Quick Settings | Circle | Resume gameplay |
