@@ -10,13 +10,16 @@ struct Page {
     int move(int pos,int dir,int n) const {
         return std::clamp(pos+dir*cols,0,n-1);
     }
-    std::vector<int> visible(const std::vector<int>& ids,int pos) const {
+    std::vector<int> visible(const std::vector<int>& ids,int pos,int dir=1) const {
         std::vector<int> out;
         if(ids.empty()) return out;
         out.push_back(ids[pos]);
         for(int j=first;j<std::min(int(ids.size()),first+count);++j)
             if(j!=pos) out.push_back(ids[j]);
-        for(int j=first+count;j<std::min(int(ids.size()),first+count+8);++j) out.push_back(ids[j]);
+        for(int d=0;d<8;d++) {
+            int j=dir>0?first+count+d:first-1-d;
+            if(j>=0 && j<int(ids.size())) out.push_back(ids[j]);
+        }
         return out;
     }
 };

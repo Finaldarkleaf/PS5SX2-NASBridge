@@ -28,6 +28,13 @@ p=fe/"fe_app.cpp"
 s='#include "grid.h"\n'+p.read_text()
 edit('else if (entry!=Entry::None)', '''else if(gridui::info) {
         if(in.circle || (in.details && !m_prev.details) || m_games.empty()) gridui::info=false;
+        else if(in.sizekey && !m_prev.sizekey) {
+            auto& prefs=nblib::library();
+            prefs.grid=!prefs.grid;
+            gridui::info=false;
+            m_scroll=float(m_selected);m_scroll_vel=0;m_held=0;
+            if(!prefs.save()) {m_note_text="Layout could not be saved";m_note_time=m_time;}
+        }
         else if(in.cross && !m_prev.cross) shelfcache::queue(Chosen());
         m_prev=in;
     }

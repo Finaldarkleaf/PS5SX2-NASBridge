@@ -99,6 +99,9 @@ inline std::mutex lock;
 inline std::atomic<bool> active{}, painted{};
 inline std::atomic<unsigned> key{}, revision{};
 inline int wrap(int i,int n) { return (i+n)%n; }
+inline unsigned selectFallback(unsigned b) {
+    return (b & 6u)==6u ? (b & ~6u) | 0x00100000u : b;
+}
 struct Pad {
     long long since=-1;
     unsigned last=0;

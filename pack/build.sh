@@ -108,7 +108,7 @@ echo "Rotation and activation recovery passed"
 mv sandbox rotation-test
 mkdir -p sandbox/homebrew sandbox/PCSX2/NASBridge sandbox/PCSX2/covers
 cp -a dist/PPSA99203 "$app"
-mv "$app/.nb-101" "$app/.nb-101rc7"
+mv "$app/.nb-102" "$app/.nb-101rc7"
 echo "NASBridge 1.0.1 RC7" > "$app/.nb-101rc7"
 cp -a "$app" expected3
 cp -a "$app" "$base/backup"
@@ -135,9 +135,25 @@ echo "RC7 layout upgrade and restore passed"
 mv sandbox upgrade-test
 mkdir -p sandbox/homebrew sandbox/PCSX2/NASBridge/logs
 cp -a original sandbox/PCSX2/NASBridge/backup
+mkdir "$base/.swap"
 reject ./verify
+diff -r original "$base/backup"
+rmdir "$base/.swap"
+./verify
+diff -r original "$base/backup"
+diff -r dist/PPSA99203 "$app"
 ./restore
 diff -r original "$app"
+mv sandbox orphan-test
+mkdir -p sandbox/homebrew sandbox/PCSX2/NASBridge
+cp -a dist/PPSA99203 "$app"
+mv "$app/.nb-102" "$app/.nb-101"
+cp -a "$app" expected101
+cp -a "$app" "$base/backup"
+./verify
+diff -r expected101 "$base/backup"
+./restore
+diff -r expected101 "$app"
 cc="$PS5_PAYLOAD_SDK/bin/prospero-clang"
 "$cc" -I. pack/install.c assets.S -o dist/PS5SX2-NASBridge.elf
 "$cc" -DRESTORE pack/install.c -o dist/Restore-Previous.elf
@@ -149,5 +165,5 @@ test -s dist/PS5SX2-NASBridge.elf
 test -s dist/Restore-Previous.elf
 test "$(find dist -name '*.elf' | wc -l)" -eq 2
 cd dist
-sha256sum *.txt PCSX2/*.ini PCSX2/resources/GameIndex.yaml PCSX2/resources/shaders/*/* *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-101 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
+sha256sum *.txt PCSX2/*.ini PCSX2/resources/GameIndex.yaml PCSX2/resources/shaders/*/* *.elf *.md *.ini COPYING.GPLv3 PPSA99203/.nb-102 PPSA99203/eboot.bin PPSA99203/sce_*/* > SHA256SUMS
 sha256sum -c SHA256SUMS

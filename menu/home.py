@@ -56,7 +56,7 @@ edit('db.view=in.circle?', 'hub::home().active.clear();hub::home().added=false;i
 edit('nblib::names[db.view]', 'Fit(*m_fonts,hub::home().caption(hub::home().active.empty()?std::string(nblib::names[db.view]):hub::home().active),46*k,1100*k)')
 edit('nblib::library().view==nblib::All?Tr(Str::NoGames)', 'nblib::library().view==nblib::All && !hub::home().filtered() && hub::home().active.empty()?Tr(Str::NoGames)')
 edit('else if(nblib::library().view!=nblib::All) hint','else if(nblib::library().view!=nblib::All || hub::home().filtered() || !hub::home().active.empty()) hint')
-edit('Cross   Refresh cover        Circle   Close','Cross  Refresh    Square  Library    Triangle  Resume    Circle  Close')
+edit('Cross   Refresh cover        Circle   Close','L3 View   Cross Refresh   Square Library   Triangle Resume   Circle Close')
 edit('if(gridui::info && n)',Path("menu/home_draw.inc").read_text().strip())
 edit('int target=prefs.grid?', 'int target=(hub::home().sort!=0 || prefs.view==nblib::Recent || prefs.view==nblib::Most) && !prefs.grid ? std::clamp(m_selected+(in.down?10:-10),0,int(m_games.size())-1):prefs.grid?')
 edit('"Touchpad  Grid      Up / Down  A-Z      R3  Info"', '"Touchpad  Grid      R3  Info / Library"')

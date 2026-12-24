@@ -16,7 +16,7 @@ b = b.replace("static std::atomic<int> g_orbis_rumble_pct{100};",
               "static std::atomic<int> g_orbis_rumble_pct{100};\n" + Path("menu/input.inc").read_text())
 start = b.index("      // vk-285-113: L2 + D-pad down held")
 end = b.index("      orbis_pad_apply(port1, d);",start)
-b = b[:start] + b[end:]
+b = b[:start] + "      d.buttons = nb::selectFallback(d.buttons);\n" + b[end:]
 first = b.index("      // vk-285-117 (AI-assisted): save and load the state")
 b = b[:first] + """      const long long menu_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
           std::chrono::steady_clock::now().time_since_epoch()).count();

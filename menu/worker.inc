@@ -9,8 +9,12 @@
             bool manual=false;
             {
                 std::lock_guard lock(m_mutex);
+                std::lock_guard plan(shelfcache::guard);
+                const auto& wanted=shelfcache::order;
+                m_results.erase(std::remove_if(m_results.begin(),m_results.end(),[&](const CoverImage& img){
+                    return std::find(wanted.begin(),wanted.end(),img.game)==wanted.end();
+                }),m_results.end());
                 if(m_results.size()<8) {
-                    std::lock_guard plan(shelfcache::guard);
                     i=shelfcache::pick(stage);
                     if(shelfcache::refresh>=0 && shelfcache::refresh<n &&
                         shelfcache::stages[shelfcache::refresh]!=0) {

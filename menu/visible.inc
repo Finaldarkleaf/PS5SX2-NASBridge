@@ -2,8 +2,10 @@
     std::vector<int> wanted;
     if(total>0) {
         auto& prefs=nblib::library();
-        wanted=prefs.grid?gridui::Page(prefs.density,m_selected).visible(m_index,m_selected):shelfcache::near(m_index,m_selected,int(m_scroll));
-        shelfcache::request(wanted,total);
+        const int dir=shelfcache::direction(m_selected);
+        const gridui::Page page(prefs.density,m_selected);
+        wanted=prefs.grid?page.visible(m_index,m_selected,dir):shelfcache::near(m_index,m_selected,int(m_scroll),dir);
+        shelfcache::request(wanted,total,prefs.grid?page.count:17);
         auto retire=[&](Slot& slot,int index) {
             if(!slot.placeholder && !slot.cover && !slot.spine) return;
             if(std::find(wanted.begin(),wanted.end(),index)!=wanted.end()) return;

@@ -90,6 +90,17 @@ int main() {
         for(int i:w) shelfcache::stages[i]=3;
         assert(shelfcache::pick(stage)==-1);
     }
+    auto reverse=shelfcache::near(ids,100,100,-1);
+    assert(reverse[1]==ids[99] && reverse.back()==ids[72]);
+    shelfcache::request({1,2,3},6303,2);
+    shelfcache::stages[1]=1;shelfcache::stages[2]=0;shelfcache::stages[3]=0;
+    unsigned priority;
+    assert(shelfcache::pick(priority)==1 && priority==1);
+    shelfcache::stages[1]=2;shelfcache::stages[2]=1;
+    assert(shelfcache::pick(priority)==2 && priority==1);
+    shelfcache::request({3},6303);
+    assert(!shelfcache::stages[1] && !shelfcache::stages[2]);
+    assert(nb::selectFallback(6)==0x100000 && nb::selectFallback(2)==2 && nb::selectFallback(4)==4);
     nb::Pad p;
     assert(!p.poll(0,0,0));
     assert(p.poll(0x808,0,1));

@@ -19,7 +19,13 @@ inline std::string message(int i) {
 }
 inline std::vector<int> order;
 inline std::vector<unsigned> stages;
-inline std::vector<int> near(const std::vector<int>& ids,int selected,int scroll) {
+inline int direction(int selected) {
+    static int previous=-1, dir=1;
+    if(previous>=0 && previous!=selected) dir=selected>previous?1:-1;
+    previous=selected;
+    return dir;
+}
+inline std::vector<int> near(const std::vector<int>& ids,int selected,int scroll,int dir=1) {
     std::vector<int> out;
     out.reserve(2*radius+20);
     auto add=[&](int pos){
@@ -27,22 +33,32 @@ inline std::vector<int> near(const std::vector<int>& ids,int selected,int scroll
             out.push_back(ids[pos]);
     };
     for(int d=0;d<=radius;d++) {
-        add(selected+d);add(selected-d);
-        if(d<=8) {add(scroll+d);add(scroll-d);}
+        add(selected+dir*d);add(selected-dir*d);
+        if(d<=4) {add(scroll+dir*d);add(scroll-dir*d);}
     }
+    for(int d=radius+1;d<=radius+8;d++) add(selected+dir*d);
     return out;
 }
-inline void request(std::vector<int> next,int count) {
+inline size_t visibleCount=0;
+inline void request(std::vector<int> next,int count,size_t visible=17) {
     std::lock_guard lock(guard);
     stages.resize(count);
     for(int i:order)
         if(i<count && std::find(next.begin(),next.end(),i)==next.end()) stages[i]=0;
+    visibleCount=std::min(visible,next.size());
     order=std::move(next);
 }
 inline int pick(unsigned& stage) {
-    for(stage=0;stage<3;stage++)
-        for(int i:order)
-            if(stages[i]==stage) return i;
+    // Complete local work in priority order. Defer network requests until last.
+    size_t start=0;
+    for(size_t end:{std::min(size_t(1),visibleCount),visibleCount,order.size()}) {
+        for(stage=0;stage<2;stage++)
+            for(size_t k=start;k<end;k++)
+                if(stages[order[k]]==stage) return order[k];
+        start=end;
+    }
+    stage=2;
+    for(int i:order) if(stages[i]==stage) return i;
     return -1;
 }
 }

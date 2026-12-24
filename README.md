@@ -4,7 +4,7 @@
 
 Play PS2 games on PS5 directly from an SMB share on your NAS. Browse local and network games together, resume a session from the shelf, and track RetroAchievements while you play.
 
-**v1.0.1 · RetroAchievements Casual only**
+**v1.0.2 test build · RetroAchievements Casual only**
 
 [Latest published release](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/releases/latest) · [What's new in v1.0.1](RELEASE.md) · [Installation and rollback](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/blob/main/pack/INSTALL.md) · [SMB configuration](#connect-your-nas) · [Controls](#controls)
 
@@ -12,7 +12,7 @@ Play PS2 games on PS5 directly from an SMB share on your NAS. Browse local and n
 
 ## Quick start
 
-You need a compatible PS5 homebrew setup with PS5SX2 helper support, your own PS2 BIOS and game images. The v1.0.1 installer supplies missing shaders, the game database and default configuration. Check the release version before downloading.
+You need a compatible PS5 homebrew setup with PS5SX2 helper support, your own PS2 BIOS and game images. The v1.0.2 installer supplies missing shaders, the game database and default configuration. Check the release version before downloading.
 
 1. Choose the full ZIP for the installer and restore tool, or download the standalone **PS5SX2-NASBridge.elf**.
 2. Close PS5SX2. Keep a copy of `/data/PCSX2` and any existing `/data/homebrew/PPSA99203` folder.
@@ -48,6 +48,8 @@ The [included guest example](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/b
 | Game shelf | Touchpad / R3 | Switch shelf and grid views / open game information |
 | Game shelf | Options | Add or remove a favourite |
 | Game shelf | L1 + Square | Manage RetroAchievements sign-in |
+| Game information | L3 | Switch between grid and carousel without a touchpad |
+| In a game | L3 + R3 | Touchpad click substitute (Select with default bindings) |
 | In a game | R1 + Options | Hold both for two seconds to open Quick Settings (default in source builds, v1.0.1 uses L2 + Down) |
 | Quick Settings | L1 / R1 | Switch tabs |
 | Achievements | Square / L3 / R3 | Filter / sort / pin or unpin |

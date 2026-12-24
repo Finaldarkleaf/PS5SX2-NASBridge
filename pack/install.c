@@ -73,7 +73,7 @@ static int result(int code,const char *msg) {
     const char *op="install";
 #endif
     char line[320];
-    int n=snprintf(line,sizeof line,"NASBridge 1.0.1 %s [%d] %s\n",op,code,msg);
+    int n=snprintf(line,sizeof line,"NASBridge 1.0.2 %s [%d] %s\n",op,code,msg);
     fputs(line,stdout);
     notify_user(line);
     if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!isdir(BASE "/logs"))return code;
@@ -128,7 +128,7 @@ static int prepare_data(void) {
 #include <dirent.h>
 static const char *const entries[]={
     "/eboot.bin","/sce_sys/param.json","/sce_sys/icon0.png","/sce_sys/pic0.dds",
-    "/sce_sys/pic1.png","/sce_module/libc.prx","/.nb-rc1","/.nb-101rc1","/.nb-101rc2","/.nb-101rc3","/.nb-101rc4","/.nb-101rc5","/.nb-101rc6","/.nb-101rc7","/.nb-101",NULL
+    "/sce_sys/pic1.png","/sce_module/libc.prx","/.nb-rc1","/.nb-101rc1","/.nb-101rc2","/.nb-101rc3","/.nb-101rc4","/.nb-101rc5","/.nb-101rc6","/.nb-101rc7","/.nb-101","/.nb-102",NULL
 };
 // Refuse to discard foreign files, links, or unrecognized installations.
 static int known(const char *dir,const char *prefix) {
@@ -152,7 +152,7 @@ static int known(const char *dir,const char *prefix) {
 }
 static int disposable(void){
     return VALID(HOLD) && isdir(HOLD "/sce_module") &&
-        (regular(HOLD "/.nb-rc1")||regular(HOLD "/.nb-101rc1")||regular(HOLD "/.nb-101rc2")||regular(HOLD "/.nb-101rc3")||regular(HOLD "/.nb-101rc4")||regular(HOLD "/.nb-101rc5")||regular(HOLD "/.nb-101rc6")||regular(HOLD "/.nb-101rc7")||regular(HOLD "/.nb-101")) &&
+        (regular(HOLD "/.nb-rc1")||regular(HOLD "/.nb-101rc1")||regular(HOLD "/.nb-101rc2")||regular(HOLD "/.nb-101rc3")||regular(HOLD "/.nb-101rc4")||regular(HOLD "/.nb-101rc5")||regular(HOLD "/.nb-101rc6")||regular(HOLD "/.nb-101rc7")||regular(HOLD "/.nb-101")||regular(HOLD "/.nb-102")) &&
         known(HOLD,"") && known(HOLD "/sce_sys","/sce_sys") && known(HOLD "/sce_module","/sce_module");
 }
 static int discard(void){
@@ -167,18 +167,18 @@ static int discard(void){
 #endif
 int main(void) {
 #ifndef RESTORE
-    notify_user("Installing PS5SX2-NASBridge v1.0.1...");
+    notify_user("Installing PS5SX2-NASBridge v1.0.2...");
     if(absent(ROOT) && mkdir(ROOT,0755))return result(1,"Cannot create homebrew directory");
 #endif
     if(!isdir(ROOT)) return result(1,"Homebrew directory unavailable");
     int active=!absent(APP);
 #ifdef RESTORE
-    if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!VALID(BACK))return result(2,"No valid NASBridge 1.0.1 upgrade backup. Fresh installs have none");
+    if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!VALID(BACK))return result(2,"No valid NASBridge 1.0.2 upgrade backup. Fresh installs have none");
     if(!absent(HOLD))return result(3,"Retired folder occupied. Nothing changed");
-    if(active && (!VALID(APP)||!regular(APP "/.nb-101")))return result(4,"Active app is not NASBridge 1.0.1");
-    if(active && rename(APP,HOLD))return result(5,"Cannot move NASBridge 1.0.1 aside");
+    if(active && (!VALID(APP)||!regular(APP "/.nb-102")))return result(4,"Active app is not NASBridge 1.0.2");
+    if(active && rename(APP,HOLD))return result(5,"Cannot move NASBridge 1.0.2 aside");
     if(!absent(APP)||rename(BACK,APP)){
-        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. NASBridge 1.0.1 reinstated");
+        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. NASBridge 1.0.2 reinstated");
         return result(7,"Restore failed. Previous app retained in PCSX2/NASBridge/backup");
     }
     if(active && rename(HOLD,BACK))return result(7,"Previous app restored. Preserve .swap for recovery");
@@ -186,9 +186,11 @@ int main(void) {
 #else
     if(prepare_data())return 9;
     if(active && !VALID(APP))return result(3,"Existing app incomplete or inaccessible. Nothing changed");
-    if(active && !absent(APP "/.nb-101"))return result(4,"NASBridge 1.0.1 already present");
-    int rotate=!absent(BACK);
-    if(!absent(HOLD)||(rotate&&(!active||!VALID(BACK))))return result(2,"Check backup or .swap before retrying");
+    if(active && !absent(APP "/.nb-102"))return result(4,"NASBridge 1.0.2 already present");
+    int saved=!absent(BACK);
+    int rotate=active && saved;
+    if(!absent(HOLD))return result(2,"Recovery pending. Preserve NASBridge/.swap and backup before retrying");
+    if(saved && !VALID(BACK))return result(2,"Invalid NASBridge/backup. Preserve and move it before retrying");
     if(mkdir(STAGE,0755))return result(5,"Staging directory occupied or unavailable");
     const char *why="Cannot create staging subdirectories";
     if(mkdir(STAGE "/sce_sys",0755)||mkdir(STAGE "/sce_module",0755))goto fail;
@@ -226,7 +228,7 @@ int main(void) {
         goto undo;
     }
     if(rotate && discard())return result(10,"Installed. Old backup cleanup incomplete. Check .swap");
-    return result(0,active?"Upgrade complete. Previous app in PCSX2/NASBridge/backup":"Fresh install complete. No previous app");
+    return result(0,active?"Upgrade complete. Previous app in PCSX2/NASBridge/backup":saved?"Reinstalled. Existing backup preserved":"Fresh install complete. No previous app");
 undo:
     if(rotate && (!absent(BACK)||rename(HOLD,BACK)))why="Recovery required. Preserve backup and .swap";
 fail:
