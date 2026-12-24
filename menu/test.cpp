@@ -101,6 +101,23 @@ int main() {
     shelfcache::request({3},6303);
     assert(!shelfcache::stages[1] && !shelfcache::stages[2]);
     assert(nb::selectFallback(6)==0x100000 && nb::selectFallback(2)==2 && nb::selectFallback(4)==4);
+    for(int k=0;k<3;k++) {
+        shelfcache::stages[3]=3;
+        shelfcache::retryUpload(3);
+        assert(shelfcache::stages[3]==(k<2?0:3));
+    }
+    shelfcache::request({2},6303);
+    assert(shelfcache::uploadRetries[3]==0);
+    shelfcache::Downloads net(4);
+    auto now=shelfcache::Clock::now();
+    net.failed(2,false,now);
+    assert(!net.available(2,now) && net.available(1,now));
+    assert(net.available(2,now+std::chrono::seconds(3)));
+    net.failed(2,true,now);
+    assert(!net.available(1,now) && net.available(1,now+std::chrono::seconds(10)));
+    assert(!net.available(2,now+std::chrono::seconds(30)));
+    shelfcache::stages[2]=2;
+    assert(shelfcache::pick(priority,&net)==-1);
     nb::Pad p;
     assert(!p.poll(0,0,0));
     assert(p.poll(0x808,0,1));

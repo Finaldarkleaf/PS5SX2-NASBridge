@@ -48,6 +48,9 @@ void App::Shutdown()''')
         src=src.replace("// vk-285-137: img.game",'''if(total>0 && std::find(wanted.begin(),wanted.end(),img.game)==wanted.end()) continue;
         // vk-285-137: img.game''')
         src=src.replace("if (!s.set)\n\t\t\tcontinue;","if (!s.set && !waitingSet) continue;").replace("b.set = s.set;","b.set = s.set ? s.set : waitingSet;")
+        failure="if (!t)\n\t\t\tcontinue;"
+        assert src.count(failure)==1
+        src=src.replace(failure,"if (!t) { shelfcache::retryUpload(img.game); continue; }")
         src=src.replace("s.dirty = false;","s.dirty = !s.set;")
         assert "kDiscordHandle" not in src and "s.set ? s.set : waitingSet" in src
     path.write_text(src)

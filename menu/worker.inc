@@ -2,7 +2,7 @@
         // The UI publishes original game IDs, including jumps across hidden titles.
         // Only the worker decodes images. Never block the UI on disk or network I/O.
         CoverFinder local(m_cfg.manual_dir,m_cfg.cache_dir);
-        std::vector<bool> attempted(n,false);
+        shelfcache::Downloads downloads(n);
         while(!m_stop) {
             unsigned stage=0;
             int i=-1;
@@ -14,8 +14,13 @@
                 m_results.erase(std::remove_if(m_results.begin(),m_results.end(),[&](const CoverImage& img){
                     return std::find(wanted.begin(),wanted.end(),img.game)==wanted.end();
                 }),m_results.end());
+                // Keep the selected game's spine, placeholder and cover together, in order.
+                if(!wanted.empty() && !m_results.empty() && m_results.front().game!=wanted.front())
+                    std::stable_partition(m_results.begin(),m_results.end(),[&](const CoverImage& img){
+                        return img.game==wanted.front();
+                    });
                 if(m_results.size()<8) {
-                    i=shelfcache::pick(stage);
+                    i=shelfcache::pick(stage,&downloads);
                     if(shelfcache::refresh>=0 && shelfcache::refresh<n &&
                         shelfcache::stages[shelfcache::refresh]!=0) {
                         i=shelfcache::refresh;
@@ -55,10 +60,15 @@
                 bool upgrade=false;
                 if(stage==1) {
                     ready=FindLocalCover(local,i,front,upgrade);
-                    if(!upgrade || attempted[i] || !MayDownload(i)) next=3;
+                    if(!upgrade || downloads.failures[i]>=2 || !MayDownload(i)) next=3;
                 } else {
-                    attempted[i]=true;
+                    // pick() enforces the shared offline cooldown and per-game limit.
+                    m_offline=false;
                     ready=DownloadCover(i,front);
+                    if(!ready) {
+                        downloads.failed(i,m_offline,shelfcache::Clock::now());
+                        if(downloads.failures[i]<2 && MayDownload(i)) next=2;
+                    }
                 }
                 front.kind=CoverImage::Cover;
             }

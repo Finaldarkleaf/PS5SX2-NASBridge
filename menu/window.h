@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <vector>
+#include <chrono>
 #include <string>
 #include <mutex>
 #include <algorithm>
@@ -19,6 +20,14 @@ inline std::string message(int i) {
 }
 inline std::vector<int> order;
 inline std::vector<unsigned> stages;
+inline std::vector<unsigned char> uploadRetries;
+inline void retryUpload(int i) {
+    std::lock_guard lock(guard);
+    if(i<0 || size_t(i)>=stages.size() || uploadRetries[i]>=2 ||
+       std::find(order.begin(),order.end(),i)==order.end()) return;
+    ++uploadRetries[i];
+    stages[i]=0;
+}
 inline int direction(int selected) {
     static int previous=-1, dir=1;
     if(previous>=0 && previous!=selected) dir=selected>previous?1:-1;
@@ -43,12 +52,28 @@ inline size_t visibleCount=0;
 inline void request(std::vector<int> next,int count,size_t visible=17) {
     std::lock_guard lock(guard);
     stages.resize(count);
+    uploadRetries.resize(count);
     for(int i:order)
-        if(i<count && std::find(next.begin(),next.end(),i)==next.end()) stages[i]=0;
+        if(i<count && std::find(next.begin(),next.end(),i)==next.end()) {stages[i]=0;uploadRetries[i]=0;}
     visibleCount=std::min(visible,next.size());
     order=std::move(next);
 }
-inline int pick(unsigned& stage) {
+using Clock=std::chrono::steady_clock;
+struct Downloads {
+    std::vector<Clock::time_point> after;
+    std::vector<unsigned char> failures;
+    Clock::time_point offlineUntil{};
+    explicit Downloads(int n):after(n),failures(n) {}
+    bool available(int i,Clock::time_point now) const {
+        return now>=offlineUntil && now>=after[i] && failures[i]<2;
+    }
+    void failed(int i,bool offline,Clock::time_point now) {
+        ++failures[i];
+        after[i]=now+std::chrono::seconds(3);
+        if(offline) offlineUntil=now+std::chrono::seconds(10);
+    }
+};
+inline int pick(unsigned& stage,const Downloads* downloads=nullptr) {
     // Complete local work in priority order. Defer network requests until last.
     size_t start=0;
     for(size_t end:{std::min(size_t(1),visibleCount),visibleCount,order.size()}) {
@@ -58,7 +83,9 @@ inline int pick(unsigned& stage) {
         start=end;
     }
     stage=2;
-    for(int i:order) if(stages[i]==stage) return i;
+    const auto now=Clock::now();
+    for(int i:order)
+        if(stages[i]==stage && (!downloads || downloads->available(i,now))) return i;
     return -1;
 }
 }
