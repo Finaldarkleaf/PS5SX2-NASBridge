@@ -76,7 +76,7 @@ struct Downloads {
 inline int pick(unsigned& stage,const Downloads* downloads=nullptr) {
     // Complete local work in priority order. Defer network requests until last.
     size_t start=0;
-    for(size_t end:{std::min(size_t(1),visibleCount),visibleCount,order.size()}) {
+    for(size_t end:{visibleCount,order.size()}) {
         for(stage=0;stage<2;stage++)
             for(size_t k=start;k<end;k++)
                 if(stages[order[k]]==stage) return order[k];

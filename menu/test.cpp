@@ -95,7 +95,7 @@ int main() {
     shelfcache::request({1,2,3},6303,2);
     shelfcache::stages[1]=1;shelfcache::stages[2]=0;shelfcache::stages[3]=0;
     unsigned priority;
-    assert(shelfcache::pick(priority)==1 && priority==1);
+    assert(shelfcache::pick(priority)==2 && priority==0); // visible front before selected spine
     shelfcache::stages[1]=2;shelfcache::stages[2]=1;
     assert(shelfcache::pick(priority)==2 && priority==1);
     shelfcache::request({3},6303);

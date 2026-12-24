@@ -51,6 +51,12 @@ void App::Shutdown()''')
         failure="if (!t)\n\t\t\tcontinue;"
         assert src.count(failure)==1
         src=src.replace(failure,"if (!t) { shelfcache::retryUpload(img.game); continue; }")
+        # The shared spine is owned by the app, never by an individual slot.
+        condition="s.dirty && s.spine && s.placeholder"
+        args="s.cover ? s.cover : s.placeholder, s.placeholder, s.spine"
+        assert src.count(condition)==1 and src.count(args)==1
+        src=src.replace(condition,"s.dirty && (s.spine || waitingSpine) && (s.cover || s.placeholder)")
+        src=src.replace(args,"s.cover ? s.cover : s.placeholder, s.placeholder ? s.placeholder : s.cover, s.spine ? s.spine : waitingSpine")
         src=src.replace("s.dirty = false;","s.dirty = !s.set;")
         assert "kDiscordHandle" not in src and "s.set ? s.set : waitingSet" in src
     path.write_text(src)

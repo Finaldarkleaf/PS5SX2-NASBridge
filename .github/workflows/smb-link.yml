@@ -14,7 +14,7 @@ permissions:
 jobs:
   compile:
     env:
-      NB_BUILD: v1.0.3
+      NB_BUILD: v1.0.4
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -140,7 +140,7 @@ jobs:
           stop = s.index('  return dirs;', end)
           block = s[end:stop]
           split = block.index('    if (s.mounted)')
-          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"v1.0.3\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
+          before = "  std::string status = \"SMB: cannot read /data/ps5sx2-smb.ini\";\n  if (FILE* cfg = fopen(\"/data/ps5sx2-smb.ini\", \"rb\"))\n  {\n    fclose(cfg);\n    status = \"SMB: invalid INI. Check share, server and guest=true or credentials.\";\n  }\n  auto report = [](const std::string& line) {\n    printf(\"[NASBridge] %s\\n\", line.c_str());\n    if (FILE* log = fopen(\"/data/ps5sx2-smb-status.txt\", \"wb\"))\n    {\n      fprintf(log, \"v1.0.4\\n%s\\n\", line.c_str());\n      fclose(log);\n    }\n  };\n  report(status.find(\"cannot read\") == std::string::npos ? \"SMB: reading configuration and mounting shares\" : status);\n"
           on_share = "    if (s.url == \"smb://nas\")\n    {\n      status = s.state;\n      if (s.mounted)\n      {\n        report(status + \" - listing folder\");\n        if (DIR* d = opendir(s.mount_point.c_str()))\n        {\n          int count = 0;\n          while (const dirent* e = readdir(d))\n          {\n            const char* ext = strrchr(e->d_name, '.');\n            if (ext && (!strcasecmp(ext, \".iso\") || !strcasecmp(ext, \".chd\"))) ++count;\n          }\n          closedir(d);\n          status += \" - \" + std::to_string(count) + \" ISO/CHD entries in top folder\";\n        }\n        else status += \" - directory open failed, errno \" + std::to_string(errno);\n      }\n    }\n"
           after = '  report(status);\n  sys_notify(status.c_str());\n'
           s = s[:start] + before + block[:split] + on_share + block[split:] + after + s[stop:]
@@ -247,7 +247,7 @@ jobs:
           LLD_EXTRA+=" $PWD/client/libsmb2.a"
           PS5_RADV_REV=0b2d6d1a61d9 ORBIS_BUILD_TAG="$NB_BUILD" ORBIS_TEST_BUILD=0 bash upstream/ps5/coreorbis/link-radv.sh 2>&1 | tee link.log
           test -s upstream/ps5/build-radv/app/eboot.bin
-          grep -aqF "PS5SX2-NASBridge/1.0.3" upstream/ps5/build-radv/build/llvm-pie.elf
+          grep -aqF "PS5SX2-NASBridge/1.0.4" upstream/ps5/build-radv/build/llvm-pie.elf
           for symbol in smb2_pread opendir readdir closedir access __wrap_fopen radv_wrap_fclose; do
             grep -E " [Tt] $symbol$" upstream/ps5/build-radv/build/llvm-pie.nm
           done
@@ -275,19 +275,19 @@ jobs:
           run-id: 49223980645
           name: PS5SX2-NASBridge-Test-51
           path: previous
-      - name: Package and verify v1.0.3
+      - name: Package and verify v1.0.4
         run: |
           mkdir baseline
           cp upstream/ps5/build-radv/app/eboot.bin baseline/
           grep -aFq 'Quick Settings' upstream/ps5/build-radv/build/llvm-pie.elf
-          grep -aFq 'v1.0.3' upstream/ps5/build-radv/build/llvm-pie.elf
+          grep -aFq 'v1.0.4' upstream/ps5/build-radv/build/llvm-pie.elf
           grep -aFq 'PS5SX2-NASBridge: starting' upstream/ps5/build-radv/build/llvm-pie.elf
           sudo apt-get install -y python3-venv
           python3 -m venv .encoder
           .encoder/bin/pip install --only-binary=:all: ispc_texcomp==1.0.1 Pillow==11.3.0
           bash pack/build.sh
           mkdir release
-          (cd dist && zip -qr ../release/PS5SX2-NASBridge-v1.0.3.zip .)
+          (cd dist && zip -qr ../release/PS5SX2-NASBridge-v1.0.4.zip .)
           cp dist/PS5SX2-NASBridge.elf release/
           unzip -q release/*.zip -d unpacked
           (cd unpacked && sha256sum -c SHA256SUMS)
@@ -295,7 +295,7 @@ jobs:
           (cd release && sha256sum *.elf *.zip > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: PS5SX2-NASBridge-v1.0.3
+          name: PS5SX2-NASBridge-v1.0.4
           include-hidden-files: true
           path: release/
           if-no-files-found: error

@@ -3,6 +3,7 @@
         // Only the worker decodes images. Never block the UI on disk or network I/O.
         CoverFinder local(m_cfg.manual_dir,m_cfg.cache_dir);
         shelfcache::Downloads downloads(n);
+        std::vector<bool> found(n,false),needsDownload(n,false);
         while(!m_stop) {
             unsigned stage=0;
             int i=-1;
@@ -22,7 +23,7 @@
                 if(m_results.size()<8) {
                     i=shelfcache::pick(stage,&downloads);
                     if(shelfcache::refresh>=0 && shelfcache::refresh<n &&
-                        shelfcache::stages[shelfcache::refresh]!=0) {
+                        shelfcache::stages[shelfcache::refresh]>=2) {
                         i=shelfcache::refresh;
                         stage=shelfcache::stages[i];
                         manual=true;
@@ -53,22 +54,25 @@
                 next=3;
                 front.kind=CoverImage::Cover;
             } else if(stage==0) {
-                PaintSpine(*m_fonts,m_games[i],spine);
-                PaintPlaceholder(*m_fonts,m_games[i],front);
-                spine.game=i;
-            } else {
+                // One upload makes a local cover usable, even before its spine is painted.
                 bool upgrade=false;
-                if(stage==1) {
-                    ready=FindLocalCover(local,i,front,upgrade);
-                    if(!upgrade || downloads.failures[i]>=2 || !MayDownload(i)) next=3;
-                } else {
-                    // pick() enforces the shared offline cooldown and per-game limit.
-                    m_offline=false;
-                    ready=DownloadCover(i,front);
-                    if(!ready) {
-                        downloads.failed(i,m_offline,shelfcache::Clock::now());
-                        if(downloads.failures[i]<2 && MayDownload(i)) next=2;
-                    }
+                ready=FindLocalCover(local,i,front,upgrade);
+                found[i]=ready;
+                needsDownload[i]=upgrade;
+                front.kind=CoverImage::Cover;
+            } else if(stage==1) {
+                PaintSpine(*m_fonts,m_games[i],spine);
+                spine.game=i;
+                ready=!found[i];
+                if(ready) PaintPlaceholder(*m_fonts,m_games[i],front);
+                if(!needsDownload[i] || downloads.failures[i]>=2 || !MayDownload(i)) next=3;
+            } else {
+                // pick() enforces the shared offline cooldown and per-game limit.
+                m_offline=false;
+                ready=DownloadCover(i,front);
+                if(!ready) {
+                    downloads.failed(i,m_offline,shelfcache::Clock::now());
+                    if(downloads.failures[i]<2 && MayDownload(i)) next=2;
                 }
                 front.kind=CoverImage::Cover;
             }
@@ -83,7 +87,7 @@
             if(std::find(shelfcache::order.begin(),shelfcache::order.end(),i)==shelfcache::order.end()
                 || shelfcache::stages[i]!=stage) continue;
             shelfcache::stages[i]=next;
-            if(stage==0) m_results.push_back(std::move(spine));
+            if(stage==1 && !manual) m_results.push_back(std::move(spine));
             if(ready) m_results.push_back(std::move(front));
         }
         return;

@@ -73,7 +73,7 @@ static int result(int code,const char *msg) {
     const char *op="install";
 #endif
     char line[320];
-    int n=snprintf(line,sizeof line,"NASBridge 1.0.3 %s [%d] %s\n",op,code,msg);
+    int n=snprintf(line,sizeof line,"NASBridge 1.0.4 %s [%d] %s\n",op,code,msg);
     fputs(line,stdout);
     notify_user(line);
     if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!isdir(BASE "/logs"))return code;
@@ -128,7 +128,7 @@ static int prepare_data(void) {
 #include <dirent.h>
 static const char *const entries[]={
     "/eboot.bin","/sce_sys/param.json","/sce_sys/icon0.png","/sce_sys/pic0.dds",
-    "/sce_sys/pic1.png","/sce_module/libc.prx","/.nb-rc1","/.nb-101rc1","/.nb-101rc2","/.nb-101rc3","/.nb-101rc4","/.nb-101rc5","/.nb-101rc6","/.nb-101rc7","/.nb-101","/.nb-102","/.nb-103",NULL
+    "/sce_sys/pic1.png","/sce_module/libc.prx","/.nb-rc1","/.nb-101rc1","/.nb-101rc2","/.nb-101rc3","/.nb-101rc4","/.nb-101rc5","/.nb-101rc6","/.nb-101rc7","/.nb-101","/.nb-102","/.nb-103","/.nb-104",NULL
 };
 // Refuse to discard foreign files, links, or unrecognized installations.
 static int known(const char *dir,const char *prefix) {
@@ -152,7 +152,7 @@ static int known(const char *dir,const char *prefix) {
 }
 static int disposable(void){
     return VALID(HOLD) && isdir(HOLD "/sce_module") &&
-        (regular(HOLD "/.nb-rc1")||regular(HOLD "/.nb-101rc1")||regular(HOLD "/.nb-101rc2")||regular(HOLD "/.nb-101rc3")||regular(HOLD "/.nb-101rc4")||regular(HOLD "/.nb-101rc5")||regular(HOLD "/.nb-101rc6")||regular(HOLD "/.nb-101rc7")||regular(HOLD "/.nb-101")||regular(HOLD "/.nb-102")||regular(HOLD "/.nb-103")) &&
+        (regular(HOLD "/.nb-rc1")||regular(HOLD "/.nb-101rc1")||regular(HOLD "/.nb-101rc2")||regular(HOLD "/.nb-101rc3")||regular(HOLD "/.nb-101rc4")||regular(HOLD "/.nb-101rc5")||regular(HOLD "/.nb-101rc6")||regular(HOLD "/.nb-101rc7")||regular(HOLD "/.nb-101")||regular(HOLD "/.nb-102")||regular(HOLD "/.nb-103")||regular(HOLD "/.nb-104")) &&
         known(HOLD,"") && known(HOLD "/sce_sys","/sce_sys") && known(HOLD "/sce_module","/sce_module");
 }
 static int discard(void){
@@ -167,18 +167,18 @@ static int discard(void){
 #endif
 int main(void) {
 #ifndef RESTORE
-    notify_user("Installing PS5SX2-NASBridge v1.0.3...");
+    notify_user("Installing PS5SX2-NASBridge v1.0.4...");
     if(absent(ROOT) && mkdir(ROOT,0755))return result(1,"Cannot create homebrew directory");
 #endif
     if(!isdir(ROOT)) return result(1,"Homebrew directory unavailable");
     int active=!absent(APP);
 #ifdef RESTORE
-    if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!VALID(BACK))return result(2,"No valid NASBridge 1.0.3 upgrade backup. Fresh installs have none");
+    if(!isdir(DATA "/PCSX2")||!isdir(BASE)||!VALID(BACK))return result(2,"No valid NASBridge 1.0.4 upgrade backup. Fresh installs have none");
     if(!absent(HOLD))return result(3,"Retired folder occupied. Nothing changed");
-    if(active && (!VALID(APP)||!regular(APP "/.nb-103")))return result(4,"Active app is not NASBridge 1.0.3");
-    if(active && rename(APP,HOLD))return result(5,"Cannot move NASBridge 1.0.3 aside");
+    if(active && (!VALID(APP)||!regular(APP "/.nb-104")))return result(4,"Active app is not NASBridge 1.0.4");
+    if(active && rename(APP,HOLD))return result(5,"Cannot move NASBridge 1.0.4 aside");
     if(!absent(APP)||rename(BACK,APP)){
-        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. NASBridge 1.0.3 reinstated");
+        if(active && absent(APP) && !rename(HOLD,APP))return result(6,"Restore failed. NASBridge 1.0.4 reinstated");
         return result(7,"Restore failed. Previous app retained in PCSX2/NASBridge/backup");
     }
     if(active && rename(HOLD,BACK))return result(7,"Previous app restored. Preserve .swap for recovery");
@@ -186,7 +186,7 @@ int main(void) {
 #else
     if(prepare_data())return 9;
     if(active && !VALID(APP))return result(3,"Existing app incomplete or inaccessible. Nothing changed");
-    if(active && !absent(APP "/.nb-103"))return result(4,"NASBridge 1.0.3 already present");
+    if(active && !absent(APP "/.nb-104"))return result(4,"NASBridge 1.0.4 already present");
     int saved=!absent(BACK);
     int rotate=active && saved;
     if(!absent(HOLD))return result(2,"Recovery pending. Preserve NASBridge/.swap and backup before retrying");
